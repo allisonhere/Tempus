@@ -4,6 +4,7 @@
 
 ### Added
 - **Class settings and aggro meter.** See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Turn it on from the Hunter or Warlock page under Class.
+- **Warlock Soul Shard counter.** The Info Bar shows how many Soul Shards you carry. Hide it from the Warlock page under Class.
 
 ## 2.25.0
 

@@ -34,7 +34,7 @@ local function isSecret(value)
     return value == secretPercent or value == secretTanking or value == secretStatus
 end
 local T = {
-    db = { locked = true },
+    db = { locked = true, databar = {} },
     Style = { StatusBar = newWidget, Text = newWidget },
     Movers = { Register = function(_, _, opts) moverPage = opts.page end, ApplyPoint = noop },
     NewModule = function(_, key, def) assert(key == "aggrometer"); module = def end,
@@ -63,8 +63,9 @@ end
 assert(loadfile("Modules/AggroMeter/AggroMeter.lua"))("Tempus", T)
 assert(loadfile("Modules/AggroMeter/Pages.lua"))("Tempus", T)
 T.db.aggrometer = module.defaults
-local function checkSetting(_, cfg)
-    assert(cfg() == T.db.aggrometer)
+local function checkSetting(_, cfg, key)
+    local expected = key == "showSoulShards" and T.db.databar or T.db.aggrometer
+    assert(cfg() == expected)
 end
 local settings = { Section = noop, Check = checkSetting, Slider = checkSetting }
 assert(pages.hunter.label == "Hunter" and pages.warlock.label == "Warlock")

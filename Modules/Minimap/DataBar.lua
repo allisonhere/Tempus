@@ -17,6 +17,7 @@ DB.defaults = {
     count = 5,
     time24 = true,
     speedUnit = "KMH",
+    showSoulShards = true,
     point = { "BOTTOM", "UIParent", "BOTTOM", 0, 10 },
 }
 
@@ -325,6 +326,24 @@ Add("zone", "Zone", {
     click = function() if ToggleWorldMap then ToggleWorldMap() end end,
 })
 
+local SOUL_SHARD_ITEM_ID = 6265
+local function SoulShardCount()
+    local countItem = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local ok, count = pcall(countItem, SOUL_SHARD_ITEM_ID)
+    return ok and T.Num(count) and tostring(count) or "—"
+end
+
+local soulShards = {
+    events = { "BAG_UPDATE_DELAYED" },
+    text = function()
+        return ("Shards |cff%s%s|r"):format(T.accentHex, SoulShardCount())
+    end,
+    tooltip = function(tt)
+        tt:AddLine("Soul Shards", 1, 1, 1)
+        tt:AddDoubleLine("Carried", SoulShardCount(), 0.7, 0.75, 0.8, 1, 1, 1)
+    end,
+}
+
 function DB:TextList()
     local list = { { "NONE", "Empty" } }
     for key, def in pairs(DB.texts) do list[#list + 1] = { key, def.label } end
@@ -336,14 +355,14 @@ end
 -- Bar
 ----------------------------------------------------------------------------------------
 local function UpdateSlot(slot)
-    local def = DB.texts[slot.key]
+    local def = slot.def
     if not def then slot.text:SetText("") return end
     local ok, text = pcall(def.text)
     slot.text:SetText(ok and text or "")
 end
 
 local function SlotEnter(slot)
-    local def = DB.texts[slot.key]
+    local def = slot.def
     if not def or not def.tooltip then return end
     GameTooltip:SetOwner(slot, "ANCHOR_TOP", 0, 4)
     GameTooltip:ClearLines()
@@ -366,13 +385,13 @@ local function CreateSlot(i)
     slot:SetScript("OnEnter", SlotEnter)
     slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
     slot:SetScript("OnClick", function(self, button)
-        local def = DB.texts[self.key]
+        local def = self.def
         if def and def.click then pcall(def.click, button) end
         UpdateSlot(self)
     end)
     slot.elapsed = 0
     slot:SetScript("OnUpdate", T:Wrap("infobar.slots", function(self, elapsed)
-        local def = DB.texts[self.key]
+        local def = self.def
         if not def or not def.interval then return end
         self.elapsed = self.elapsed + elapsed
         if self.elapsed >= def.interval then
@@ -388,32 +407,36 @@ function DB:Refresh()
     local db = DB.db
     local bar = DB.bar
     bar:SetShown(db.enabled)
+    DB.events:UnregisterAllEvents()
+    DB.visibleCount = 0
     if not db.enabled then return end
     bar:SetSize(db.width, db.height)
     T.Movers.ApplyPoint(bar, db)
-    local n = math.max(1, math.min(db.count, 8))
-    local w = db.width / n
-    for i = 1, 8 do
+    local configuredCount = math.max(1, math.min(db.count, 8))
+    local _, class = UnitClass("player")
+    local showShards = db.showSoulShards and class == "WARLOCK"
+    local visibleCount = configuredCount + (showShards and 1 or 0)
+    DB.visibleCount = visibleCount
+    local w = db.width / visibleCount
+    for i = 1, visibleCount do
         local slot = DB.slots[i] or CreateSlot(i)
-        if i <= n then
-            slot:ClearAllPoints()
-            slot:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * w, 0)
-            slot:SetSize(w, db.height)
-            slot.key = db.slots[i] or "NONE"
-            slot.sep:SetShown(i > 1)
-            S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
-            slot.text:SetWidth(w - 6)
-            slot:Show()
-            UpdateSlot(slot)
-        else
-            slot:Hide()
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * w, 0)
+        slot:SetSize(w, db.height)
+        slot.def = i > configuredCount and soulShards or DB.texts[db.slots[i]]
+        slot.sep:SetShown(i > 1)
+        S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
+        slot.text:SetWidth(w - 6)
+        slot:Show()
+        UpdateSlot(slot)
+        for _, e in ipairs(slot.def and slot.def.events or {}) do
+            pcall(DB.events.RegisterEvent, DB.events, e)
         end
     end
-    -- Event-driven texts refresh on their events.
-    DB.events:UnregisterAllEvents()
-    for i = 1, n do
-        local def = DB.texts[DB.slots[i].key]
-        for _, e in ipairs(def and def.events or {}) do pcall(DB.events.RegisterEvent, DB.events, e) end
+    for i = visibleCount + 1, #DB.slots do
+        local slot = DB.slots[i]
+        slot.def = nil
+        slot:Hide()
     end
     DB.events:RegisterEvent("PLAYER_ENTERING_WORLD")
 end
@@ -432,7 +455,7 @@ T:NewModule("databar", {
         DB.bar = bar
         DB.events = CreateFrame("Frame")
         DB.events:SetScript("OnEvent", function()
-            for i = 1, math.min(DB.db.count, 8) do if DB.slots[i] then UpdateSlot(DB.slots[i]) end end
+            for i = 1, DB.visibleCount do UpdateSlot(DB.slots[i]) end
         end)
         T.Movers:Register(bar, {
             label = "Info Bar", page = "databar",

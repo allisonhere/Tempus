@@ -2,21 +2,34 @@
 local _, T = ...
 local S = T.Style
 local ROW_HEIGHT, ROW_GAP = 19, 3
-local PLAYER_COLOR, PET_COLOR = { 0.29, 0.51, 0.82 }, { 0.22, 0.65, 0.48 }
+local LOW, MEDIUM, HIGH = { 0.24, 0.61, 0.38 }, { 0.86, 0.51, 0.15 }, { 0.82, 0.24, 0.21 }
+local UNKNOWN = { 0.43, 0.50, 0.59 }
+local AMBER_AT, RED_AT = 65, 90
+local threatCurve
 local AGGRO_COLOR = { 1, 0.81, 0.43 }
+
+local function BuildThreatCurve()
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve and Enum and Enum.LuaCurveType
+        and Enum.LuaCurveType.Step and CreateColor) then return end
+    local curve = C_CurveUtil.CreateColorCurve()
+    curve:SetType(Enum.LuaCurveType.Step)
+    curve:AddPoint(0, CreateColor(unpack(LOW)))
+    curve:AddPoint(AMBER_AT, CreateColor(unpack(MEDIUM)))
+    curve:AddPoint(RED_AT, CreateColor(unpack(HIGH)))
+    return curve
+end
 
 local function ReadBoolean(fn, ...)
     local ok, value = pcall(fn, ...)
     if ok and not T.issecret(value) and type(value) == "boolean" then return value end
 end
 
-local function CreateRow(frame, label, color, y)
+local function CreateRow(frame, label, y)
     local bar = S.StatusBar(frame)
     bar:SetPoint("TOPLEFT", 0, y)
     bar:SetPoint("TOPRIGHT", 0, y)
     bar:SetHeight(ROW_HEIGHT)
     bar:SetMinMaxValues(0, 100)
-    bar:SetStatusBarColor(unpack(color))
 
     local name = S.Text(bar, 11, { 1, 1, 1 }, "OUTLINE")
     name:SetPoint("LEFT", 6, 0)
@@ -31,17 +44,25 @@ end
 
 local function DrawRow(bar, percent, tanking)
     if T.issecret(percent) then
-        -- The native widgets can render secret threat without Lua reading the number.
+        -- Native widgets can draw these values without Lua reading the number or color.
         local fillOK = pcall(bar.SetValue, bar, percent)
         local textOK = pcall(bar.value.SetFormattedText, bar.value, "%.0f%%", percent)
         if not fillOK then bar:SetValue(0) end
         if not textOK then bar.value:SetText("—") end
+        local colorOK
+        if threatCurve then
+            local ok, r, g, b = pcall(threatCurve.EvaluateUnpacked, threatCurve, percent)
+            if ok then colorOK = pcall(bar.SetStatusBarColor, bar, r, g, b) end
+        end
+        if not colorOK then bar:SetStatusBarColor(unpack(UNKNOWN)) end
     elseif T.Num(percent) then
         bar:SetValue(percent)
         bar.value:SetFormattedText("%.0f%%", percent)
+        bar:SetStatusBarColor(unpack(percent >= RED_AT and HIGH or percent >= AMBER_AT and MEDIUM or LOW))
     else
         bar:SetValue(0)
         bar.value:SetText("—")
+        bar:SetStatusBarColor(unpack(UNKNOWN))
     end
 
     if T.issecret(tanking) then
@@ -98,10 +119,12 @@ T:NewModule("aggrometer", {
         point = { "CENTER", "UIParent", "CENTER", 260, -135 },
     },
     OnEnable = function()
+        local ok, curve = pcall(BuildThreatCurve)
+        threatCurve = ok and curve or nil
         frame = CreateFrame("Frame", "TempusAggroMeter", UIParent)
         frame:SetSize(T.db.aggrometer.width, ROW_HEIGHT)
-        frame.player = CreateRow(frame, "You", PLAYER_COLOR, 0)
-        frame.pet = CreateRow(frame, "Pet", PET_COLOR, -(ROW_HEIGHT + ROW_GAP))
+        frame.player = CreateRow(frame, "You", 0)
+        frame.pet = CreateRow(frame, "Pet", -(ROW_HEIGHT + ROW_GAP))
         local _, class = UnitClass("player")
         T.Movers:Register(frame, {
             label = "Aggro meter",

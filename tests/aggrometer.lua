@@ -1,9 +1,10 @@
 -- Exercise the player/pet UI through its normal settings and update callbacks.
 local noop = function() end
-local secretPercent, secretTanking, secretStatus = {}, {}, {}
+local secretPercent, secretTanking, secretStatus, secretComponent = {}, {}, {}, {}
 local widget = { __index = {
     SetPoint = noop, SetSize = noop, SetWidth = noop, SetHeight = noop,
-    SetMinMaxValues = noop, SetStatusBarColor = noop, RegisterEvent = noop, RegisterUnitEvent = noop,
+    SetMinMaxValues = noop, RegisterEvent = noop, RegisterUnitEvent = noop,
+    SetStatusBarColor = function(self, ...) self.color = { ... } end,
     SetText = function(self, text) self.text = text end,
     SetFormattedText = function(self, fmt, value)
         self.text = value == secretPercent and "secret percent" or fmt:format(value)
@@ -60,6 +61,20 @@ function UnitDetailedThreatSituation(unit, target)
     return unpack(threats[unit])
 end
 
+Enum = { LuaCurveType = { Step = 1 } }
+function CreateColor(...) return { ... } end
+local curvePoints = {}
+C_CurveUtil = { CreateColorCurve = function()
+    return {
+        SetType = function(_, kind) assert(kind == Enum.LuaCurveType.Step) end,
+        AddPoint = function(_, at, color) curvePoints[at] = color end,
+        EvaluateUnpacked = function(_, percent)
+            assert(percent == secretPercent)
+            return secretComponent, secretComponent, secretComponent
+        end,
+    }
+end }
+
 assert(loadfile("Modules/AggroMeter/AggroMeter.lua"))("Tempus", T)
 assert(loadfile("Modules/AggroMeter/Pages.lua"))("Tempus", T)
 T.db.aggrometer = module.defaults
@@ -96,6 +111,10 @@ module.OnSettings()
 assert(meter.shown and meter.pet.shown)
 assert(meter.player.value.text == "72%" and meter.player.aggro.alpha == 0)
 assert(meter.pet.value.text == "100%" and meter.pet.aggro.alpha == 1)
+assert(meter.player.color[1] == curvePoints[65][1] and meter.pet.color[1] == curvePoints[90][1])
+threats.player[3] = 38
+meter:OnUpdate(0.2)
+assert(meter.player.color[1] == curvePoints[0][1])
 
 pet = false
 events:OnEvent("UNIT_PET", "player")
@@ -104,7 +123,7 @@ assert(meter.shown and not meter.pet.shown)
 threats.player = { secretTanking, secretStatus, secretPercent }
 meter:OnUpdate(0.2)
 assert(meter.player.amount == secretPercent and meter.player.value.text == "secret percent")
-assert(meter.player.aggro.alpha == "secret boolean")
+assert(meter.player.aggro.alpha == "secret boolean" and meter.player.color[1] == secretComponent)
 
 threats.player = {}
 meter:OnUpdate(0.2)

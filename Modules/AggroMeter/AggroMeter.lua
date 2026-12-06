@@ -93,7 +93,7 @@ T:NewModule("aggrometer", {
     label = "Aggro meter",
     desc = "Shows your threat and your pet's threat against your current target.",
     defaults = {
-        enabled = true,
+        enabled = false,
         width = 180,
         point = { "CENTER", "UIParent", "CENTER", 260, -135 },
     },

@@ -77,6 +77,10 @@ assert(not meter.shown)
 
 attackable = true
 events:OnEvent("PLAYER_TARGET_CHANGED")
+assert(not meter.shown)
+
+T.db.aggrometer.enabled = true
+module.OnSettings()
 assert(meter.shown and meter.pet.shown)
 assert(meter.player.value.text == "72%" and meter.player.aggro.alpha == 0)
 assert(meter.pet.value.text == "100%" and meter.pet.aggro.alpha == 1)

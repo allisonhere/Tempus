@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- **Class settings and aggro meter.** See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Find the meter on the Hunter and Warlock pages under Class.
+- **Class settings and aggro meter.** See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Turn it on from the Hunter or Warlock page under Class.
 
 ## 2.25.0
 

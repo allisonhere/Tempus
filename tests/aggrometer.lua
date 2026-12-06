@@ -34,7 +34,7 @@ local function isSecret(value)
     return value == secretPercent or value == secretTanking or value == secretStatus
 end
 local T = {
-    db = { locked = true, databar = {} },
+    db = { locked = true, databar = {}, unitframes = { units = { pet = {} } } },
     Style = { StatusBar = newWidget, Text = newWidget },
     Movers = { Register = function(_, _, opts) moverPage = opts.page end, ApplyPoint = noop },
     NewModule = function(_, key, def) assert(key == "aggrometer"); module = def end,
@@ -63,14 +63,25 @@ end
 assert(loadfile("Modules/AggroMeter/AggroMeter.lua"))("Tempus", T)
 assert(loadfile("Modules/AggroMeter/Pages.lua"))("Tempus", T)
 T.db.aggrometer = module.defaults
-local function checkSetting(_, cfg, key)
-    local expected = key == "showSoulShards" and T.db.databar or T.db.aggrometer
-    assert(cfg() == expected)
+local function checkClassPage(page, label, expected)
+    assert(page.label == label)
+    local settings = {}
+    local function setting(_, cfg, key)
+        settings[key] = cfg()
+        return {}
+    end
+    page.build({ Section = noop, Check = setting, Slider = setting })
+    for key, cfg in pairs(expected) do assert(settings[key] == cfg, key) end
 end
-local settings = { Section = noop, Check = checkSetting, Slider = checkSetting }
-assert(pages.hunter.label == "Hunter" and pages.warlock.label == "Warlock")
-pages.hunter.build(settings)
-pages.warlock.build(settings)
+checkClassPage(pages.hunter, "Hunter", {
+    enabled = T.db.aggrometer, width = T.db.aggrometer, showAmmo = T.db.databar,
+    showHappiness = T.db.unitframes.units.pet,
+})
+checkClassPage(pages.warlock, "Warlock", {
+    enabled = T.db.aggrometer, width = T.db.aggrometer, showSoulShards = T.db.databar,
+    showHealthstoneReminder = T.db.databar, healthstoneOutOfCombat = T.db.databar,
+})
+checkClassPage(pages.mage, "Mage", { showMageRunes = T.db.databar })
 module.OnEnable()
 assert(moverPage == "warlock")
 module.OnSettings()

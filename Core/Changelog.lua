@@ -5,6 +5,7 @@ T.changelog = {
         { title = "Added", items = {
             { 0, "|cffffffffClass settings and aggro meter.|r See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Turn it on from the Hunter or Warlock page under Class." },
             { 0, "|cffffffffWarlock Soul Shard counter.|r The Info Bar shows how many Soul Shards you carry. Hide it from the Warlock page under Class." },
+            { 0, "|cffffffffClass readouts.|r The Hunter Info Bar shows equipped ammunition and warns when it runs low. The Tempus pet frame shows pet happiness. Warlocks get a reminder when they have learned to make a Healthstone and are carrying none. Mages can see their teleport and portal rune counts and spot low stock. Each class page has toggles for its readouts." },
         } },
     } },
     { version = "2.25.0", sections = {

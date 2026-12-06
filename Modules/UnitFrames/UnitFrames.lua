@@ -50,7 +50,7 @@ UF.defaults = {
         player = Unit("CENTER", -300, -180, { portrait = "3D", castbar = true }),
         target = Unit("CENTER", 300, -180, { portrait = "3D", castbar = true, auras = true, powerText = "PERCENT" }),
         targettarget = Unit("CENTER", 300, -250, { width = 130, height = 26, powerHeight = 0, healthText = "PERCENT", showLevel = false }),
-        pet = Unit("CENTER", -300, -250, { width = 130, height = 26, powerHeight = 5, healthText = "PERCENT", showLevel = false }),
+        pet = Unit("CENTER", -300, -250, { width = 130, height = 26, powerHeight = 5, healthText = "PERCENT", showLevel = false, showHappiness = true }),
         focus = Unit("CENTER", 300, -330, { width = 160, height = 30, powerHeight = 4, castbar = true, healthText = "PERCENT" }),
     },
 }
@@ -563,6 +563,43 @@ local function OnEnter(self)
     if GameTooltip:SetUnit(self.unit) ~= false then GameTooltip:Show() end
 end
 
+local HAPPINESS_LABELS = { "Unhappy", "Content", "Happy" }
+local function UpdatePetHappiness(f)
+    local badge = f.happiness
+    if not badge then return end
+    local happiness
+    if f.cfg.showHappiness and Bool(UnitExists, "pet") then
+        local getHappiness = (C_PetInfo and C_PetInfo.GetPetHappiness) or GetPetHappiness
+        happiness = Plain(getHappiness)
+    end
+    if not T.Num(happiness) or not HAPPINESS_LABELS[happiness] then
+        badge:Hide()
+        return
+    end
+    local left = (3 - happiness) * 0.1875
+    badge.icon:SetTexCoord(left, left + 0.1875, 0, 0.359375)
+    badge.label = _G["PET_HAPPINESS" .. happiness] or HAPPINESS_LABELS[happiness]
+    badge:Show()
+end
+
+local function CreateHappinessBadge(f)
+    local badge = CreateFrame("Frame", nil, f.over)
+    badge:SetSize(17, 17)
+    badge:SetPoint("LEFT", f.health, "RIGHT", 4, 0)
+    badge:EnableMouse(true)
+    badge.icon = badge:CreateTexture(nil, "ARTWORK")
+    badge.icon:SetAllPoints()
+    badge.icon:SetTexture("Interface\\PetPaperDollFrame\\UI-PetHappiness")
+    badge:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.label)
+        GameTooltip:Show()
+    end)
+    badge:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    badge:Hide()
+    return badge
+end
+
 -- demoParent: build a plain (not secure, not clickable) copy inside a settings demo instead.
 local function CreateUnitFrame(unit, demoParent)
     local f
@@ -618,6 +655,10 @@ local function CreateUnitFrame(unit, demoParent)
     f.raidIcon:SetSize(18, 18)
     f.raidIcon:SetPoint("CENTER", f, "TOP", 0, 0)
     f.raidIcon:Hide()
+    if unit == "pet" and not demoParent then
+        local _, class = UnitClass("player")
+        if class == "HUNTER" then f.happiness = CreateHappinessBadge(f) end
+    end
     if unit == "player" then
         f.stateIcon = over:CreateTexture(nil, "OVERLAY")
         f.stateIcon:SetTexture("Interface\\CharacterFrame\\UI-StateIcon")
@@ -783,6 +824,7 @@ end
 
 function UF:UpdateAll(f)
     if not f.cfg.enabled then return end
+    UpdatePetHappiness(f)
     if not Bool(UnitExists, f.unit) then
         if f.preview then UF:Preview(f) end
         return
@@ -909,7 +951,9 @@ local CAST_STOP = { UNIT_SPELLCAST_STOP = false, UNIT_SPELLCAST_CHANNEL_STOP = f
 
 local function OnEvent(f, event, unit, arg2)
     if not f.cfg.enabled then return end
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
+    if event == "UNIT_HAPPINESS" or event == "PET_UI_UPDATE" then
+        UpdatePetHappiness(f)
+    elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
         UpdateHealth(f)
     elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
         UpdatePower(f)
@@ -948,6 +992,10 @@ local function RegisterEvents(f)
     f:RegisterEvent("RAID_TARGET_UPDATE")
     if unit == "target" or unit == "targettarget" then f:RegisterEvent("PLAYER_TARGET_CHANGED") end
     if unit == "pet" then f:RegisterUnitEvent("UNIT_PET", "player") end
+    if f.happiness then
+        pcall(f.RegisterEvent, f, "UNIT_HAPPINESS")
+        pcall(f.RegisterEvent, f, "PET_UI_UPDATE")
+    end
     if unit == "focus" then f:RegisterEvent("PLAYER_FOCUS_CHANGED") end
     if unit == "player" then
         f:RegisterEvent("PLAYER_REGEN_DISABLED")

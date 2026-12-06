@@ -1,9 +1,12 @@
 -- Exercise the player/pet UI through its normal settings and update callbacks.
 local noop = function() end
-local secretPercent, secretTanking, secretStatus = {}, {}, {}
+local secretPercent, secretTanking, secretStatus, secretComponent = {}, {}, {}, {}
 local widget = { __index = {
     SetPoint = noop, SetSize = noop, SetWidth = noop, SetHeight = noop,
-    SetMinMaxValues = noop, SetStatusBarColor = noop, RegisterEvent = noop, RegisterUnitEvent = noop,
+    SetMinMaxValues = noop, SetWordWrap = noop,
+    SetStatusBarColor = function(self, ...) self.color = { ... } end,
+    RegisterEvent = function(self, event) self[event] = true end,
+    RegisterUnitEvent = function(self, event) self[event] = true end,
     SetText = function(self, text) self.text = text end,
     SetFormattedText = function(self, fmt, value)
         self.text = value == secretPercent and "secret percent" or fmt:format(value)
@@ -44,21 +47,40 @@ local T = {
     end,
     issecret = isSecret,
     Num = function(value) return not isSecret(value) and type(value) == "number" end,
+    Str = function(value) return not isSecret(value) and type(value) == "string" and value ~= "" end,
     Wrap = function(_, _, fn) return fn end,
 }
 
-local attackable, pet, dead, pvp, combat = false, true, false, false, false
-local threats = { player = { false, 0, 72 }, pet = { true, 3, 100 } }
-function UnitCanAttack() return attackable end
+local targetEnemy, petEnemy, pet, dead, pvp, combat, petCombat = false, false, true, false, false, false, false
+local currentThreat = { player = { false, 0, 72 }, pet = { true, 3, 100 } }
+local petThreat = { player = {}, pet = {} }
+function UnitCanAttack(_, unit) return unit == "target" and targetEnemy or unit == "pettarget" and petEnemy end
 function UnitClass() return "Warlock", "WARLOCK" end
-function UnitIsPlayer() return pvp end
-function UnitIsDeadOrGhost() return dead end
+function UnitIsPlayer(unit) return unit == "target" and pvp end
+function UnitIsDeadOrGhost(unit) return unit == "target" and dead end
 function InCombatLockdown() return combat end
 function UnitExists(unit) assert(unit == "pet"); return pet end
+function UnitAffectingCombat(unit) assert(unit == "pet"); return petCombat end
+function UnitIsUnit(a, b) return a == "pettargettarget" and b == "pet" end
+function UnitName(unit) return unit == "pettarget" and "Pet enemy" or "Selected enemy" end
 function UnitDetailedThreatSituation(unit, target)
-    assert(target == "target")
-    return unpack(threats[unit])
+    assert(target == "target" or target == "pettarget")
+    return unpack((target == "target" and currentThreat or petThreat)[unit])
 end
+
+Enum = { LuaCurveType = { Step = 1 } }
+function CreateColor(...) return { ... } end
+local curvePoints = {}
+C_CurveUtil = { CreateColorCurve = function()
+    return {
+        SetType = function(_, kind) assert(kind == Enum.LuaCurveType.Step) end,
+        AddPoint = function(_, at, color) curvePoints[at] = color end,
+        EvaluateUnpacked = function(_, percent)
+            assert(percent == secretPercent)
+            return secretComponent, secretComponent, secretComponent
+        end,
+    }
+end }
 
 assert(loadfile("Modules/AggroMeter/AggroMeter.lua"))("Tempus", T)
 assert(loadfile("Modules/AggroMeter/Pages.lua"))("Tempus", T)
@@ -87,26 +109,62 @@ assert(moverPage == "warlock")
 module.OnSettings()
 assert(not meter.shown)
 
-attackable = true
+assert(events.PET_ATTACK_START and events.PET_ATTACK_STOP and events.UNIT_TARGET)
+targetEnemy = true
 events:OnEvent("PLAYER_TARGET_CHANGED")
 assert(not meter.shown)
 
 T.db.aggrometer.enabled = true
 module.OnSettings()
-assert(meter.shown and meter.pet.shown)
+assert(meter.shown and meter.pet.shown and meter.title.text == "Selected enemy")
 assert(meter.player.value.text == "72%" and meter.player.aggro.alpha == 0)
 assert(meter.pet.value.text == "100%" and meter.pet.aggro.alpha == 1)
+assert(meter.player.color[1] == curvePoints[65][1] and meter.pet.color[1] == curvePoints[90][1])
+currentThreat.player[3] = 38
+meter:OnUpdate(0.2)
+assert(meter.player.color[1] == curvePoints[0][1])
 
-pet = false
+-- The pet can pull without a selected enemy or any numeric threat yet.
+targetEnemy = false
+events:OnEvent("PLAYER_TARGET_CHANGED")
+assert(not meter.shown)
+events:OnEvent("PET_ATTACK_START")
+assert(not meter.shown)
+petEnemy = true
+events:OnEvent("UNIT_TARGET", "pet")
+assert(meter.shown and meter.title.text == "Pet enemy")
+assert(meter.pet.aggro.text == "Targeted" and meter.pet.aggro.alpha == 1 and meter.pet.value.text == "—")
+assert(meter.player.aggro.alpha == 0)
+petThreat.pet = { false, 0 }
+meter:OnUpdate(0.2)
+assert(meter.pet.aggro.text == "Targeted" and meter.pet.aggro.alpha == 1)
+
+-- Keep monitoring the pull if the player selects an enemy they have yet to hit.
+targetEnemy, currentThreat.player = true, {}
+events:OnEvent("PLAYER_TARGET_CHANGED")
+assert(meter.title.text == "Pet enemy")
+
+-- Preserve an engaged player target while the pet attacks.
+currentThreat.player = { secretTanking, secretStatus, secretPercent }
+meter:OnUpdate(0.2)
+assert(meter.title.text == "Selected enemy")
+assert(meter.player.amount == secretPercent and meter.player.value.text == "secret percent")
+assert(meter.player.aggro.alpha == "secret boolean" and meter.player.color[1] == secretComponent)
+
+targetEnemy, petCombat = false, true
+events:OnEvent("PET_ATTACK_STOP")
+assert(meter.shown)
+petCombat = false
+events:OnEvent("UNIT_FLAGS", "pet")
+assert(not meter.shown)
+
+-- Clear the pet attack latch on dismissal, and retain the player-only meter.
+events:OnEvent("PET_ATTACK_START")
+assert(meter.shown)
+targetEnemy, pet = true, false
 events:OnEvent("UNIT_PET", "player")
 assert(meter.shown and not meter.pet.shown)
-
-threats.player = { secretTanking, secretStatus, secretPercent }
-meter:OnUpdate(0.2)
-assert(meter.player.amount == secretPercent and meter.player.value.text == "secret percent")
-assert(meter.player.aggro.alpha == "secret boolean")
-
-threats.player = {}
+currentThreat.player = {}
 meter:OnUpdate(0.2)
 assert(meter.player.amount == 0 and meter.player.value.text == "—" and meter.player.aggro.alpha == 0)
 
@@ -117,13 +175,13 @@ dead, pvp = false, true
 events:OnEvent("PLAYER_TARGET_CHANGED")
 assert(not meter.shown)
 
-attackable, T.db.locked = false, false
+targetEnemy, T.db.locked = false, false
 module.OnSettings()
 assert(meter.shown and meter.pet.shown and meter.pet.aggro.alpha == 1)
 combat = true
 events:OnEvent("PLAYER_REGEN_DISABLED")
 assert(not meter.shown)
 
-combat, attackable, pvp, T.db.aggrometer.enabled = false, true, false, false
+combat, targetEnemy, pvp, T.db.aggrometer.enabled = false, true, false, false
 module.OnSettings()
 assert(not meter.shown)

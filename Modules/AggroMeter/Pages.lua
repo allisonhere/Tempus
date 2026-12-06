@@ -4,7 +4,7 @@ local function PetConfig() return T.db.unitframes.units.pet end
 
 local function BuildAggroMeter(p)
     local cfg = function() return T.db.aggrometer end
-    p:Section("Aggro meter", "Shows how close you and your pet are to pulling aggro on your current target. The Aggro label marks who is holding threat. The Pet row hides when you have no active pet. A dash means the client has no percentage to display. Unlock the UI to move the meter. Clear your target while unlocked and out of combat to see sample bars.")
+    p:Section("Aggro meter", "See how close you and your pet are to pulling aggro. The bars shift from green to amber at 65% and red at 90%. The meter follows your pet's pull when you have no threat on your selected target. Aggro marks who is holding threat. Targeted shows who the enemy is facing when its threat data is unavailable. Unlock the UI to move the meter. Clear your target while unlocked and out of combat to see sample bars.")
     p:Check(cfg, "enabled", "Show the aggro meter")
     p:Slider(cfg, "width", "Width", 140, 320, 1)
 end

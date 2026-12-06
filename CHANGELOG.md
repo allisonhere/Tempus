@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- **Class settings and aggro meter.** See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Turn it on from the Hunter or Warlock page under Class.
+- **Class settings and aggro meter.** See threat for you and your active pet, with green, amber and red bars as threat rises. The meter follows your pet’s pull even if you have no target selected. Turn it on from the Hunter or Warlock page under Class.
 - **Warlock Soul Shard counter.** The Info Bar shows how many Soul Shards you carry. Hide it from the Warlock page under Class.
 - **Class readouts.** The Hunter Info Bar shows equipped ammunition and warns when it runs low. The Tempus pet frame shows pet happiness. Warlocks get a reminder when they have learned to make a Healthstone and are carrying none. Mages can see their teleport and portal rune counts and spot low stock. Each class page has toggles for its readouts.
 

@@ -28,16 +28,20 @@ function CreateFrame(_, name)
     return frame
 end
 
-local module, page
+local module, moverPage
+local pages = {}
 local function isSecret(value)
     return value == secretPercent or value == secretTanking or value == secretStatus
 end
 local T = {
     db = { locked = true },
     Style = { StatusBar = newWidget, Text = newWidget },
-    Movers = { Register = noop, ApplyPoint = noop },
+    Movers = { Register = function(_, _, opts) moverPage = opts.page end, ApplyPoint = noop },
     NewModule = function(_, key, def) assert(key == "aggrometer"); module = def end,
-    RegisterPage = function(_, section, def) assert(section == "class"); page = def end,
+    RegisterPage = function(_, section, def)
+        assert(section == "class")
+        pages[def.key] = def
+    end,
     issecret = isSecret,
     Num = function(value) return not isSecret(value) and type(value) == "number" end,
     Wrap = function(_, _, fn) return fn end,
@@ -46,6 +50,7 @@ local T = {
 local attackable, pet, dead, pvp, combat = false, true, false, false, false
 local threats = { player = { false, 0, 72 }, pet = { true, 3, 100 } }
 function UnitCanAttack() return attackable end
+function UnitClass() return "Warlock", "WARLOCK" end
 function UnitIsPlayer() return pvp end
 function UnitIsDeadOrGhost() return dead end
 function InCombatLockdown() return combat end
@@ -58,8 +63,15 @@ end
 assert(loadfile("Modules/AggroMeter/AggroMeter.lua"))("Tempus", T)
 assert(loadfile("Modules/AggroMeter/Pages.lua"))("Tempus", T)
 T.db.aggrometer = module.defaults
-page.build({ Section = noop, Check = noop, Slider = noop })
+local function checkSetting(_, cfg)
+    assert(cfg() == T.db.aggrometer)
+end
+local settings = { Section = noop, Check = checkSetting, Slider = checkSetting }
+assert(pages.hunter.label == "Hunter" and pages.warlock.label == "Warlock")
+pages.hunter.build(settings)
+pages.warlock.build(settings)
 module.OnEnable()
+assert(moverPage == "warlock")
 module.OnSettings()
 assert(not meter.shown)
 

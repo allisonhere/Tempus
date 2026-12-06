@@ -3,7 +3,7 @@ local _, T = ...
 T.changelog = {
     { version = "Unreleased", sections = {
         { title = "Added", items = {
-            { 0, "|cffffffffClass settings and aggro meter.|r See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Find the meter under Class > Aggro meter." },
+            { 0, "|cffffffffClass settings and aggro meter.|r See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Find the meter on the Hunter and Warlock pages under Class." },
         } },
     } },
     { version = "2.25.0", sections = {

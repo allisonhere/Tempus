@@ -102,8 +102,10 @@ T:NewModule("aggrometer", {
         frame:SetSize(T.db.aggrometer.width, ROW_HEIGHT)
         frame.player = CreateRow(frame, "You", PLAYER_COLOR, 0)
         frame.pet = CreateRow(frame, "Pet", PET_COLOR, -(ROW_HEIGHT + ROW_GAP))
+        local _, class = UnitClass("player")
         T.Movers:Register(frame, {
-            label = "Aggro meter", page = "aggrometer",
+            label = "Aggro meter",
+            page = class == "WARLOCK" and "warlock" or "hunter",
             cfg = function() return T.db.aggrometer end,
             enabled = function() return T.db.aggrometer.enabled end,
         })

@@ -4,6 +4,7 @@ T.changelog = {
     { version = "Unreleased", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffClass settings and aggro meter.|r See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Turn it on from the Hunter or Warlock page under Class." },
+            { 0, "|cffffffffWarlock Soul Shard counter.|r The Info Bar shows how many Soul Shards you carry. Hide it from the Warlock page under Class." },
         } },
     } },
     { version = "2.25.0", sections = {

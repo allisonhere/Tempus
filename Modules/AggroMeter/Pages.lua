@@ -8,4 +8,8 @@ local function BuildAggroMeter(p)
 end
 
 T:RegisterPage("class", { key = "hunter", label = "Hunter", order = 1, build = BuildAggroMeter })
-T:RegisterPage("class", { key = "warlock", label = "Warlock", order = 2, build = BuildAggroMeter })
+T:RegisterPage("class", { key = "warlock", label = "Warlock", order = 2, build = function(p)
+    BuildAggroMeter(p)
+    p:Section("Info Bar")
+    p:Check(function() return T.db.databar end, "showSoulShards", "Show Soul Shards on the Info Bar")
+end })

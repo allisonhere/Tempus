@@ -18,6 +18,10 @@ DB.defaults = {
     time24 = true,
     speedUnit = "KMH",
     showSoulShards = true,
+    showAmmo = true,
+    showMageRunes = true,
+    showHealthstoneReminder = true,
+    healthstoneOutOfCombat = true,
     point = { "BOTTOM", "UIParent", "BOTTOM", 0, 10 },
 }
 
@@ -327,22 +331,100 @@ Add("zone", "Zone", {
 })
 
 local SOUL_SHARD_ITEM_ID = 6265
-local function SoulShardCount()
+local TELEPORT_RUNE, PORTAL_RUNE = 17031, 17032
+local LOW_AMMO, LOW_MAGE_RUNES = 200, 2
+local HEALTHSTONE_SPELLS = { 6201, 6202, 5699, 11729, 11730 }
+local HEALTHSTONE_ITEMS = {
+    5512, 5511, 5509, 5510, 9421,
+    19004, 19005, 19006, 19007, 19008, 19009, 19010, 19011, 19012, 19013,
+}
+local HEALTHSTONE_EVENTS = {
+    BAG_UPDATE_DELAYED = true, SPELLS_CHANGED = true,
+    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, PLAYER_ENTERING_WORLD = true,
+}
+
+local function CarriedCount(itemID)
     local countItem = (C_Item and C_Item.GetItemCount) or GetItemCount
-    local ok, count = pcall(countItem, SOUL_SHARD_ITEM_ID)
-    return ok and T.Num(count) and tostring(count) or "—"
+    local ok, count = pcall(countItem, itemID)
+    if ok and T.Num(count) then return count end
 end
 
-local soulShards = {
-    events = { "BAG_UPDATE_DELAYED" },
-    text = function()
-        return ("Shards |cff%s%s|r"):format(T.accentHex, SoulShardCount())
-    end,
-    tooltip = function(tt)
-        tt:AddLine("Soul Shards", 1, 1, 1)
-        tt:AddDoubleLine("Carried", SoulShardCount(), 0.7, 0.75, 0.8, 1, 1, 1)
-    end,
+local function CountText(count, lowAt)
+    local color = count and lowAt and count < lowAt and "ffbf62" or T.accentHex
+    return ("|cff%s%s|r"):format(color, count or "—")
+end
+
+local function AmmoCount()
+    local ammoSlot = 0
+    local slotInfo = (C_PaperDollInfo and C_PaperDollInfo.GetInventorySlotInfo) or GetInventorySlotInfo
+    local slotOK, slot = pcall(slotInfo, "AmmoSlot")
+    if slotOK and T.Num(slot) then ammoSlot = slot end
+
+    local ok, count = pcall(GetInventoryItemCount, "player", ammoSlot)
+    if not ok or not T.Num(count) then return end
+    -- The inventory count API can return one for an empty slot.
+    if count == 1 then
+        local textureOK, texture = pcall(GetInventoryItemTexture, "player", ammoSlot)
+        if not textureOK or T.issecret(texture) then return end
+        if not texture then return 0 end
+    end
+    return count
+end
+
+local classReadouts = {
+    HUNTER = {
+        setting = "showAmmo",
+        events = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED" },
+        text = function() return "Ammo " .. CountText(AmmoCount(), LOW_AMMO) end,
+        tooltip = function(tt)
+            tt:AddLine("Equipped ammunition", 1, 1, 1)
+            tt:AddDoubleLine("Remaining", AmmoCount() or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+        end,
+    },
+    WARLOCK = {
+        setting = "showSoulShards",
+        events = { "BAG_UPDATE_DELAYED" },
+        text = function() return "Shards " .. CountText(CarriedCount(SOUL_SHARD_ITEM_ID)) end,
+        tooltip = function(tt)
+            tt:AddLine("Soul Shards", 1, 1, 1)
+            tt:AddDoubleLine("Carried", CarriedCount(SOUL_SHARD_ITEM_ID) or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+        end,
+    },
+    MAGE = {
+        setting = "showMageRunes",
+        events = { "BAG_UPDATE_DELAYED" },
+        text = function()
+            return ("Runes %s / %s"):format(CountText(CarriedCount(TELEPORT_RUNE), LOW_MAGE_RUNES),
+                CountText(CarriedCount(PORTAL_RUNE), LOW_MAGE_RUNES))
+        end,
+        tooltip = function(tt)
+            tt:AddLine("Mage runes", 1, 1, 1)
+            tt:AddDoubleLine("Rune of Teleportation", CarriedCount(TELEPORT_RUNE) or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+            tt:AddDoubleLine("Rune of Portals", CarriedCount(PORTAL_RUNE) or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+        end,
+    },
 }
+
+local function NeedsHealthstone()
+    local knownSpell = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell or IsSpellKnown
+    local learned = false
+    for _, spellID in ipairs(HEALTHSTONE_SPELLS) do
+        local ok, known = pcall(knownSpell, spellID)
+        if ok and not T.issecret(known) and known then learned = true break end
+    end
+    if not learned then return false end
+    for _, itemID in ipairs(HEALTHSTONE_ITEMS) do
+        local count = CarriedCount(itemID)
+        if count == nil or count > 0 then return false end
+    end
+    return true
+end
+
+local function UpdateHealthstone()
+    local db = DB.db
+    DB.healthstoneReminder:SetShown(DB.watchHealthstone
+        and (not db.healthstoneOutOfCombat or not InCombatLockdown()) and NeedsHealthstone())
+end
 
 function DB:TextList()
     local list = { { "NONE", "Empty" } }
@@ -409,13 +491,16 @@ function DB:Refresh()
     bar:SetShown(db.enabled)
     DB.events:UnregisterAllEvents()
     DB.visibleCount = 0
+    local _, class = UnitClass("player")
+    DB.watchHealthstone = db.enabled == true and class == "WARLOCK" and db.showHealthstoneReminder == true
+    UpdateHealthstone()
     if not db.enabled then return end
     bar:SetSize(db.width, db.height)
     T.Movers.ApplyPoint(bar, db)
     local configuredCount = math.max(1, math.min(db.count, 8))
-    local _, class = UnitClass("player")
-    local showShards = db.showSoulShards and class == "WARLOCK"
-    local visibleCount = configuredCount + (showShards and 1 or 0)
+    local readout = classReadouts[class]
+    if readout and not db[readout.setting] then readout = nil end
+    local visibleCount = configuredCount + (readout and 1 or 0)
     DB.visibleCount = visibleCount
     local w = db.width / visibleCount
     for i = 1, visibleCount do
@@ -423,7 +508,7 @@ function DB:Refresh()
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * w, 0)
         slot:SetSize(w, db.height)
-        slot.def = i > configuredCount and soulShards or DB.texts[db.slots[i]]
+        slot.def = i > configuredCount and readout or DB.texts[db.slots[i]]
         slot.sep:SetShown(i > 1)
         S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
         slot.text:SetWidth(w - 6)
@@ -439,6 +524,9 @@ function DB:Refresh()
         slot:Hide()
     end
     DB.events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    if DB.watchHealthstone then
+        for event in pairs(HEALTHSTONE_EVENTS) do DB.events:RegisterEvent(event) end
+    end
 end
 
 T:NewModule("databar", {
@@ -453,9 +541,14 @@ T:NewModule("databar", {
         bar:SetFrameStrata("LOW")
         S.Backdrop(bar)
         DB.bar = bar
+        local reminder = S.Text(bar, 11, { 1, 0.75, 0.38 }, "OUTLINE")
+        reminder:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", -4, 4)
+        reminder:SetText("Missing Healthstone")
+        DB.healthstoneReminder = reminder
         DB.events = CreateFrame("Frame")
-        DB.events:SetScript("OnEvent", function()
+        DB.events:SetScript("OnEvent", function(_, event)
             for i = 1, DB.visibleCount do UpdateSlot(DB.slots[i]) end
+            if DB.watchHealthstone and HEALTHSTONE_EVENTS[event] then UpdateHealthstone() end
         end)
         T.Movers:Register(bar, {
             label = "Info Bar", page = "databar",

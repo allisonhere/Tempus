@@ -1,4 +1,6 @@
 local _, T = ...
+local function InfoBarConfig() return T.db.databar end
+local function PetConfig() return T.db.unitframes.units.pet end
 
 local function BuildAggroMeter(p)
     local cfg = function() return T.db.aggrometer end
@@ -7,9 +9,24 @@ local function BuildAggroMeter(p)
     p:Slider(cfg, "width", "Width", 140, 320, 1)
 end
 
-T:RegisterPage("class", { key = "hunter", label = "Hunter", order = 1, build = BuildAggroMeter })
+T:RegisterPage("class", { key = "hunter", label = "Hunter", order = 1, build = function(p)
+    BuildAggroMeter(p)
+    p:Section("Info Bar")
+    p:Check(InfoBarConfig, "showAmmo", "Show ammunition on the Info Bar", "The count turns amber below 200.")
+    p:Section("Pet frame")
+    p:Check(PetConfig, "showHappiness", "Show pet happiness on the Tempus pet frame")
+end })
+
 T:RegisterPage("class", { key = "warlock", label = "Warlock", order = 2, build = function(p)
     BuildAggroMeter(p)
     p:Section("Info Bar")
-    p:Check(function() return T.db.databar end, "showSoulShards", "Show Soul Shards on the Info Bar")
+    p:Check(InfoBarConfig, "showSoulShards", "Show Soul Shards on the Info Bar")
+    p:Check(InfoBarConfig, "showHealthstoneReminder", "Remind me when I have no Healthstone")
+    local combat = p:Check(InfoBarConfig, "healthstoneOutOfCombat", "Show the Healthstone reminder only out of combat")
+    combat.enabledIf = function() return T.db.databar.showHealthstoneReminder end
+end })
+
+T:RegisterPage("class", { key = "mage", label = "Mage", order = 3, build = function(p)
+    p:Section("Info Bar")
+    p:Check(InfoBarConfig, "showMageRunes", "Show teleport and portal runes on the Info Bar", "A rune count turns amber when you have fewer than two.")
 end })

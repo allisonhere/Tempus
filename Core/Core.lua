@@ -511,6 +511,7 @@ T.pageSections = {
     { key = "general", label = "General" },
     { key = "layout", label = "Layout" },
     { key = "combat", label = "Combat" },
+    { key = "class", label = "Class" },
     { key = "convenience", label = "Convenience" },
     { key = "buffs", label = "Buffs & Debuffs" },
     { key = "unitframes", label = "Unit Frames" },

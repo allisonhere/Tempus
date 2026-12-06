@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Class settings and aggro meter.** See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Find the meter under Class > Aggro meter.
+
 ## 2.25.0
 
 ### Added

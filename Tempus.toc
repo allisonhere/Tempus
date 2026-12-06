@@ -78,6 +78,8 @@ Modules\DPSTrack\Source.lua
 Modules\CombatPulse\State.lua
 Modules\CombatPulse\CombatPulse.lua
 Modules\CombatPulse\Pages.lua
+Modules\AggroMeter\AggroMeter.lua
+Modules\AggroMeter\Pages.lua
 
 Modules\Market\Market.lua
 Modules\GearAdvisor\EquipRules.lua

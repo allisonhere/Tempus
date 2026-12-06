@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "Unreleased", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffClass settings and aggro meter.|r See threat for you and your active pet against your selected enemy, with an Aggro label on the row holding threat. Find the meter under Class > Aggro meter." },
+        } },
+    } },
     { version = "2.25.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffSmart strip slots for warriors and bears, and a rage bar.|r The Resource ticker now shows your rage as a plain red gauge (it does not tick) for warriors and druids in bear form, with a new Rage option on the Resource ticker page. With your own spell list empty, a warrior's strip shows Mortal Strike, Bloodthirst or Heroic Strike, plus a second slot that becomes Execute or Overpower while the game says you can cast them and Heroic Strike otherwise. A bear's strip shows Mangle (or Maul) and Swipe. Spells you have not learned are skipped." },

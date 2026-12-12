@@ -268,6 +268,14 @@ local function UpdateName(f)
     if not ok then f.nameText:SetText("") end
 end
 
+-- The game keeps some units anonymous to add-ons: an enemy player in a battleground has a secret
+-- GUID. A model can't be set to such a unit; it keeps showing the last unit it drew (often the
+-- player), so these units get no 3D portrait and the frame shows its plain bar instead.
+local function Anonymous(unit)
+    local ok, guid = pcall(UnitGUID, unit)
+    return ok and issecret(guid) or false
+end
+
 local function UpdatePortrait(f)
     local mode = f.cfg.portrait
     if mode == "2D" then
@@ -275,8 +283,16 @@ local function UpdatePortrait(f)
     elseif mode == "3D" or mode == "OVERLAY" then
         local m = f.model
         m:ClearModel()
+        if Anonymous(f.unit) then
+            m:Hide()
+            return
+        end
+        m:Show()
         if Bool(UnitIsVisible, f.unit) then
-            pcall(m.SetUnit, m, f.unit)
+            if not pcall(m.SetUnit, m, f.unit) then
+                m:Hide()
+                return
+            end
             if m.SetPortraitZoom then m:SetPortraitZoom(1) end
             if m.SetCamDistanceScale then m:SetCamDistanceScale(mode == "OVERLAY" and 1.4 or 1) end
         else

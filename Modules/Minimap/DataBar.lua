@@ -342,6 +342,24 @@ local function UpdateSlot(slot)
     slot.text:SetText(ok and text or "")
 end
 
+-- Text set before the game has finished loading the bar's font can stay blank after login: the
+-- string has a width, but no glyphs are drawn, and setting the same text again does not redraw it.
+-- A slot only appears once its text changes (FPS at once, gold only when the money changes). So
+-- shortly after each loading screen, empty every slot for one frame and then fill it again.
+local function Redraw()
+    if not (DB.db and DB.db.enabled) then return end
+    local n = math.min(DB.db.count, 8)
+    for i = 1, n do
+        if DB.slots[i] then DB.slots[i].text:SetText("") end
+    end
+    C_Timer.After(0, function()
+        for i = 1, n do
+            if DB.slots[i] then UpdateSlot(DB.slots[i]) end
+        end
+    end)
+end
+DB.Redraw = Redraw
+
 local function SlotEnter(slot)
     local def = DB.texts[slot.key]
     if not def or not def.tooltip then return end
@@ -431,8 +449,12 @@ T:NewModule("databar", {
         S.Backdrop(bar)
         DB.bar = bar
         DB.events = CreateFrame("Frame")
-        DB.events:SetScript("OnEvent", function()
+        DB.events:SetScript("OnEvent", function(_, event)
             for i = 1, math.min(DB.db.count, 8) do if DB.slots[i] then UpdateSlot(DB.slots[i]) end end
+            if event == "PLAYER_ENTERING_WORLD" and C_Timer then
+                C_Timer.After(1, Redraw)
+                C_Timer.After(5, Redraw)
+            end
         end)
         T.Movers:Register(bar, {
             label = "Info Bar", page = "databar",

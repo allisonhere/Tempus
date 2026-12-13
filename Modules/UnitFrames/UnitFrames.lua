@@ -268,6 +268,14 @@ local function UpdateName(f)
     if not ok then f.nameText:SetText("") end
 end
 
+-- The game keeps some units anonymous to add-ons: an enemy player in a battleground has a secret
+-- GUID. A model can't be set to such a unit; it keeps showing the last unit it drew (often the
+-- player), so these units get no 3D portrait and the frame shows its plain bar instead.
+local function Anonymous(unit)
+    local ok, guid = pcall(UnitGUID, unit)
+    return ok and issecret(guid) or false
+end
+
 local function UpdatePortrait(f)
     local mode = f.cfg.portrait
     if mode == "2D" then
@@ -275,8 +283,16 @@ local function UpdatePortrait(f)
     elseif mode == "3D" or mode == "OVERLAY" then
         local m = f.model
         m:ClearModel()
+        if Anonymous(f.unit) then
+            m:Hide()
+            return
+        end
+        m:Show()
         if Bool(UnitIsVisible, f.unit) then
-            pcall(m.SetUnit, m, f.unit)
+            if not pcall(m.SetUnit, m, f.unit) then
+                m:Hide()
+                return
+            end
             if m.SetPortraitZoom then m:SetPortraitZoom(1) end
             if m.SetCamDistanceScale then m:SetCamDistanceScale(mode == "OVERLAY" and 1.4 or 1) end
         else
@@ -764,7 +780,7 @@ function UF:Layout(f)
         local timeline = T.DebuffTimelineOn and T.DebuffTimelineOn()
         for _, a in ipairs({ f.auraDebuffs, f.auraBuffs }) do
             local hide = timeline and a == f.auraDebuffs
-            a.frame:SetShown(cfg.auras and not hide)
+            a.wanted = cfg.auras and not hide
             if cfg.auras and not hide and D:NativeAvailable() then
                 local ok, err = pcall(D.ConfigureNative, D, a)
                 if ok then
@@ -778,11 +794,93 @@ function UF:Layout(f)
                 a.native:Hide()
             end
         end
+        UF:UpdateAuraRows(f)
+    end
+end
+
+-- Inside battlegrounds, arenas, dungeons and raids an aura container following the "target"
+-- token shows the player's own auras (some twice) in place of the target's, while one following
+-- a nameplate token shows that unit's auras. There the target's rows follow the target's
+-- nameplate, and show nothing while the target has no nameplate.
+function UF.AuraRowsBlocked()
+    local ok, inside, kind = pcall(IsInInstance)
+    if not ok or issecret(inside) or issecret(kind) or not inside then return false end
+    return kind == "pvp" or kind == "arena" or kind == "party" or kind == "raid"
+end
+
+-- True only when the client plainly says both tokens are the same unit.
+local function SameUnit(a, b)
+    local ok, v = pcall(UnitIsUnit, a, b)
+    return ok and not issecret(v) and v == true
+end
+
+-- The token of the target in your group (player, party1, raid12 ...), or nil.
+function UF.TargetGroupUnit()
+    if SameUnit("target", "player") then return "player" end
+    local raid = IsInRaid and IsInRaid()
+    local okN, n = pcall(GetNumGroupMembers)
+    if not okN or issecret(n) or type(n) ~= "number" then return nil end
+    if raid then
+        for i = 1, n do
+            if SameUnit("target", "raid" .. i) then return "raid" .. i end
+        end
+    else
+        for i = 1, math.min(n, 4) do
+            if SameUnit("target", "party" .. i) then return "party" .. i end
+        end
+    end
+    return nil
+end
+
+-- The target's nameplate token (nameplate1 ...), or nil. `removed` is a token being taken away.
+function UF.TargetPlateUnit(removed)
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+    if not ok or not plate then return nil end
+    local NP = T.Nameplates
+    local pf = NP and NP.plates and NP.plates[plate]
+    local unit = pf and pf.unit
+    if not unit then
+        local okT, token = pcall(function() return plate.namePlateUnitToken end)
+        unit = okT and token or nil
+    end
+    if unit == nil or issecret(unit) or type(unit) ~= "string" or unit == removed then return nil end
+    return unit
+end
+
+-- removed: a nameplate token being taken away. refresh: the target may have changed.
+function UF:UpdateAuraRows(f, removed, refresh)
+    if not f.auraDebuffs then return end
+    local unit = "target"
+    -- You and your group by group token (friendly nameplates are the game's own in
+    -- instances), anyone else by their nameplate.
+    if UF.AuraRowsBlocked() then unit = UF.TargetGroupUnit() or UF.TargetPlateUnit(removed) end
+    for _, a in ipairs({ f.auraDebuffs, f.auraBuffs }) do
+        local show = (a.wanted and unit) and true or false
+        local c = a.native
+        if show and c and unit ~= "target"
+            and (refresh or a.nativeUnit ~= unit or not a.frame:IsShown()) then
+            -- A container reads its unit's auras in full only as it is enabled and shown; while
+            -- it stays up it only follows changes, so a new unit (or a new target behind the
+            -- same token) would miss the auras already on it. Cycle it the way nameplates do.
+            c:SetEnabled(false)
+            c:Hide()
+            -- Only when the token changes: the same token again adds a second copy of each aura.
+            if a.nativeUnit ~= unit then
+                if pcall(c.SetUnit, c, unit) then a.nativeUnit = unit else show = false end
+            end
+            c:Show()
+            c:SetEnabled(true)
+        elseif show and c and a.nativeUnit ~= unit then
+            if pcall(c.SetUnit, c, unit) then a.nativeUnit = unit else show = false end
+        end
+        a.frame:SetShown(show)
     end
 end
 
 function UF:UpdateAll(f)
     if not f.cfg.enabled then return end
+    UF:UpdateAuraRows(f, nil, true)
     if not Bool(UnitExists, f.unit) then
         if f.preview then UF:Preview(f) end
         return
@@ -924,6 +1022,8 @@ local function OnEvent(f, event, unit, arg2)
         if f.castbar and f.cfg.castbar then pcall(CastStart, f.castbar, f.unit, CAST_START[event]) end
     elseif CAST_STOP[event] ~= nil then
         if f.castbar and f.castbar.casting then CastStop(f.castbar, CAST_STOP[event] or nil) end
+    elseif event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" or event == "GROUP_ROSTER_UPDATE" then
+        UF:UpdateAuraRows(f, event == "NAME_PLATE_UNIT_REMOVED" and unit or nil)
     else
         -- A new unit behind the frame: its health bar jumps rather than draining.
         if event == "UNIT_PET" or event == "PLAYER_ENTERING_WORLD"
@@ -947,6 +1047,12 @@ local function RegisterEvents(f)
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:RegisterEvent("RAID_TARGET_UPDATE")
     if unit == "target" or unit == "targettarget" then f:RegisterEvent("PLAYER_TARGET_CHANGED") end
+    if f.auraDebuffs then
+        -- Inside instances the target's aura rows follow its nameplate.
+        f:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+        f:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+        f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    end
     if unit == "pet" then f:RegisterUnitEvent("UNIT_PET", "player") end
     if unit == "focus" then f:RegisterEvent("PLAYER_FOCUS_CHANGED") end
     if unit == "player" then

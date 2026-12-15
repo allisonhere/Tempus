@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **The micro menu and bag bar no longer get stuck near the middle of the screen.** When the game reset them to its own spot during a fight, Tempus never moved them back until you unlocked and locked the frames. They now return to your position as soon as combat ends.
+
 ## 2.25.0
 
 ### Added

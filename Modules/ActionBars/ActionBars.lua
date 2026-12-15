@@ -378,10 +378,13 @@ end
 local function HookPlacement(key, frame)
     if not frame or frame.tempusHooked then return end
     frame.tempusHooked = true
-    -- Edit Mode re-positions these; put them back whenever it does.
+    -- Edit Mode re-positions these (its own spot is the bottom centre); put them back whenever
+    -- it does. In combat that has to wait, so it is queued rather than dropped.
     hooksecurefunc(frame, "SetPoint", function(self)
-        if placing[self] or not AB.db[key].enabled or InCombatLockdown() then return end
-        C_Timer.After(0, function() if not InCombatLockdown() then PlaceBlizz(key, self) end end)
+        if placing[self] or not AB.db[key].enabled then return end
+        C_Timer.After(0, function()
+            T:RunOOC(function() PlaceBlizz(key, self) end, "abplace_" .. key)
+        end)
     end)
 end
 

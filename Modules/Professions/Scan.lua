@@ -1,0 +1,182 @@
+-- Professions: reads a profession window into saved recipe data (the game only lists recipes while the window
+-- is open), and answers the planner's questions about live skill and prices.
+local _, T = ...
+T.Professions = T.Professions or {}
+local Sc = { reminded = {} }
+T.Professions.Scan = Sc
+
+local function Num(v) return type(v) == "number" and v == v and not (T.issecret and T.issecret(v)) end
+local function Call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c, d = pcall(fn, ...)
+    if ok then return a, b, c, d end
+end
+
+-- Saved data -----------------------------------------------------------------------------------------------
+
+-- Per character, so an alt's recipes never leak into this character's plan.
+function Sc.Store()
+    if not TempusDB then return nil end
+    TempusDB.professionData = TempusDB.professionData or {}
+    local key = T.CharacterKey and T:CharacterKey() or "?"
+    TempusDB.professionData[key] = TempusDB.professionData[key] or {}
+    return TempusDB.professionData[key]
+end
+
+-- Scanned professions as { { name, data }, ... } sorted by name.
+function Sc.List()
+    local store = Sc.Store() or {}
+    local out = {}
+    for name, data in pairs(store) do out[#out + 1] = { name = name, data = data } end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
+end
+
+-- Live skill ------------------------------------------------------------------------------------------------
+
+-- { [profession name] = { skill, max } } for the professions the character has, from the game's own list.
+function Sc.Skills()
+    local out = {}
+    if type(GetProfessions) ~= "function" then return out end
+    local list = { pcall(GetProfessions) }       -- ok, prof1, prof2, archaeology, fishing, cooking
+    for i = 2, 6 do
+        local index = list[i]
+        if Num(index) then
+            local name, _, skill, max = Call(GetProfessionInfo, index)
+            if type(name) == "string" and Num(skill) then out[name] = { skill = skill, max = Num(max) and max or nil } end
+        end
+    end
+    return out
+end
+
+-- Reading one window --------------------------------------------------------------------------------------------
+
+-- The item and quantity of a recipe's basic reagent slots. Optional and finishing slots do not count.
+local function Reagents(recipeID)
+    local fn = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic
+    local schematic = Call(fn, recipeID, false)
+    if type(schematic) ~= "table" then return {}, nil end
+    local basic = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
+    local reagents = {}
+    for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+        local first = slot.reagents and slot.reagents[1]
+        if slot.reagentType == basic and first and Num(first.itemID) and Num(slot.quantityRequired) then
+            reagents[#reagents + 1] = { id = first.itemID, qty = slot.quantityRequired }
+        end
+    end
+    local output
+    if Num(schematic.outputItemID) then output = { id = schematic.outputItemID, qty = Num(schematic.quantityMin) and schematic.quantityMin or 1 } end
+    return reagents, output
+end
+
+-- The open profession as { name, skill, max, at, recipes }, or nil when no window is open or the game gives no list.
+function Sc.Read()
+    local TS = C_TradeSkillUI
+    if not (TS and TS.GetAllRecipeIDs and TS.GetRecipeInfo) then return nil end
+    local base = Call(TS.GetBaseProfessionInfo)
+    local name = type(base) == "table" and base.professionName
+    if type(name) ~= "string" or name == "" then return nil end
+    local skill, max = Num(base.skillLevel) and base.skillLevel or nil, Num(base.maxSkillLevel) and base.maxSkillLevel or nil
+    local live = Sc.Skills()[name]
+    if live then skill, max = live.skill or skill, live.max or max end
+    local ids = Call(TS.GetAllRecipeIDs)
+    if type(ids) ~= "table" or #ids == 0 then return nil end
+    local recipes = {}
+    for _, id in ipairs(ids) do
+        local info = Call(TS.GetRecipeInfo, id)
+        if type(info) == "table" and info.learned and not (info.isRecraft or info.isDummyRecipe or info.isGatheringRecipe or info.isSalvageRecipe)
+            and Num(info.relativeDifficulty) and Num(info.maxTrivialLevel) then
+            local reagents, output = Reagents(id)
+            recipes[#recipes + 1] = { id = id, name = info.name, icon = info.icon, link = info.hyperlink,
+                difficulty = info.relativeDifficulty, gray = info.maxTrivialLevel, skill = skill, reagents = reagents, output = output }
+        end
+    end
+    if #recipes == 0 then return nil end
+    return { name = name, skill = skill, max = max, at = time(), recipes = recipes }
+end
+
+-- Read the open window and keep it. Returns the data or nil.
+function Sc.Scan()
+    local data = Sc.Read()
+    if not data then return nil end
+    local store = Sc.Store()
+    if store then store[data.name] = data end
+    return data
+end
+
+-- Prices -----------------------------------------------------------------------------------------------
+
+local function Link(id) return "item:" .. id end
+
+-- What a vendor pays for the item (the eleventh value GetItemInfo returns), or nil when it is not loaded.
+local function SellPrice(id)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if type(getInfo) ~= "function" then return nil end
+    local ok, a, b, c, d, e, f, g, h, i, j, sell = pcall(getInfo, Link(id))
+    if ok and a and Num(sell) then return sell end
+end
+
+-- What an item costs to buy: the lowest buyout from the last auction scan, else about four times what a
+-- vendor pays for it (vendor-sold reagents such as thread), else nil. Second result says which.
+function Sc.Price(id)
+    local M = T.Market
+    local quote = M and M.Quote and Call(M.Quote, M, Link(id), id)
+    if type(quote) == "table" and Num(quote.price) and quote.price > 0 then return quote.price, "auction" end
+    local sell = SellPrice(id)
+    if sell and sell > 0 then return sell * T.Professions.Planner.VENDOR_BUY_FACTOR, "vendor" end
+    return nil
+end
+
+-- What a made item brings back: the auction price less the cut, else the vendor price.
+function Sc.Resale(id)
+    local M = T.Market
+    local quote = M and M.Quote and Call(M.Quote, M, Link(id), id)
+    if type(quote) == "table" and Num(quote.price) and quote.price > 0 then
+        return math.floor(quote.price * T.Professions.Planner.RESALE_FACTOR)
+    end
+    return SellPrice(id) or 0
+end
+
+function Sc.ItemName(id)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local name = Call(getInfo, Link(id))
+    if type(name) == "string" then return name end
+    if C_Item and C_Item.RequestLoadItemDataByID then Call(C_Item.RequestLoadItemDataByID, id) end
+    return "item " .. id
+end
+
+-- The plan for a scanned profession, using live skill when the game gives it. `to` 0 or nil means the cap.
+function Sc.MakePlan(name, to)
+    local store = Sc.Store() or {}
+    local data = store[name]
+    if not data then return nil, "Open the " .. name .. " window once so Tempus can read your recipes." end
+    local live = Sc.Skills()[name]
+    local view = { skill = live and live.skill or data.skill, max = live and live.max or data.max, recipes = data.recipes }
+    local P = T.Professions.Planner
+    local plan = P.Plan(view, view.skill, to, { priceOf = function(id) return (Sc.Price(id)) end, resaleOf = Sc.Resale })
+    return plan, nil, view
+end
+
+-- Events ----------------------------------------------------------------------------------------------------
+
+local pending
+local function ScheduleScan()
+    if pending then return end
+    pending = true
+    local function Go()
+        pending = false
+        local data = Sc.Scan()
+        if data and Sc.OnScanned then Sc.OnScanned(data) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(0.6, Go) else Go() end
+end
+
+function Sc.Init()
+    if Sc.frame or not CreateFrame then return end
+    local f = CreateFrame("Frame")
+    for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
+        pcall(f.RegisterEvent, f, e)
+    end
+    f:SetScript("OnEvent", ScheduleScan)
+    Sc.frame = f
+end

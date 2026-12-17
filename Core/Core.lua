@@ -518,6 +518,7 @@ T.pageSections = {
     { key = "groupframes", label = "Party & Raid" },
     { key = "actionbars", label = "Action Bars" },
     { key = "bags", label = "Bags" },
+    { key = "professions", label = "Professions" },
     { key = "minimap", label = "Minimap & Info Bar" },
     { key = "chat", label = "Chat" },
     { key = "skins", label = "Skins" },
@@ -788,6 +789,7 @@ local HELP = {
     { "shop <item> <amount>", "add to your shopping list (also: shop remove <item>, shop clear)" },
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
     { "gear", "open Gear Advisor, the best gear deals from your last auction scan (works anywhere; also /tempus upgrades)" },
+    { "plan [profession] [skill]", "the cheapest way to level a profession, from the recipes you know (open its window once first)" },
     { "swing", "repeat the last fight's swing summary" },
     { "copychat", "open the chat log to read and copy chat (also: selectchat)" },
     { "log", "list warnings and errors from this session" },
@@ -856,6 +858,10 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "tddebug" then
         if T.TargetDebuffs and T.TargetDebuffs.Debug then for _, line in ipairs(T.TargetDebuffs.Debug()) do T:Print("%s", line) end
         else T:Print("the Target debuff timeline module is not loaded.") end
+    elseif msg == "plan" or msg == "levelplan" then
+        if T.Professions and T.Professions.Module and T:ModuleEnabled("professions") then
+            T.Professions.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
+        else T:Print("turn on the Professions module to use /tempus plan.") end
     elseif msg == "gear" or msg == "upgrades" or msg == "deals" then
         if T.Market and T.Market.ToggleUpgrades and T:ModuleEnabled("market") then T.Market:ToggleUpgrades()
         else T:Print("turn on the Auction values module to use Gear Advisor.") end

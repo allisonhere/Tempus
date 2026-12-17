@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.26.0
+
+### Added
+- **Professions section and a leveling planner.** A new Professions section in the settings window holds a **Leveling planner**. It reads your recipes whenever you open a profession window, then works out the cheapest way to raise that profession, step by step: which recipe to craft, how many, the skill range each covers, what it costs, and a shopping list. Costs come from your last auction scan (vendor goods count as about four times the vendor's buyback price), less what the finished items resell for. Pick the profession and the skill to level to on the page, or type `/tempus plan herbalism 150`. It never plans past the cap of your current rank and tells you when to visit a trainer (Journeyman at 50, Expert at 125, Artisan at 200); a reminder also appears once per session when you open a profession window with enough skill. The plan is an estimate: the game shows a recipe's color now, not the colors ahead, so Tempus uses the usual skill-up chances and re-plans each time you open the window.
+- **Leveling guide links.** The Guides page lists the WoW-Professions.com leveling guide for every profession, to copy into your browser.
+
+### Changed
+- **Reel Catchy's pages move to Professions.** With a Reel Catchy build that supports it, its pages appear in the Professions section as "Catchy: ..." instead of a Catchy section of their own.
+
 ## 2.25.0
 
 ### Added

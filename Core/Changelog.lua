@@ -1,6 +1,15 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.26.0", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffProfessions section and a leveling planner.|r A new Professions section in the settings window holds a |cffffffffLeveling planner|r. It reads your recipes whenever you open a profession window, then works out the cheapest way to raise that profession, step by step: which recipe to craft, how many, the skill range each covers, what it costs, and a shopping list. Costs come from your last auction scan (vendor goods count as about four times the vendor's buyback price), less what the finished items resell for. Pick the profession and the skill to level to on the page, or type |cff9fd6ff/tempus plan herbalism 150|r. It never plans past the cap of your current rank and tells you when to visit a trainer (Journeyman at 50, Expert at 125, Artisan at 200); a reminder also appears once per session when you open a profession window with enough skill. The plan is an estimate: the game shows a recipe's color now, not the colors ahead, so Tempus uses the usual skill-up chances and re-plans each time you open the window." },
+            { 0, "|cffffffffLeveling guide links.|r The Guides page lists the WoW-Professions.com leveling guide for every profession, to copy into your browser." },
+        } },
+        { title = "Changed", items = {
+            { 0, "|cffffffffReel Catchy's pages move to Professions.|r With a Reel Catchy build that supports it, its pages appear in the Professions section as \"Catchy: ...\" instead of a Catchy section of their own." },
+        } },
+    } },
     { version = "2.25.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffSmart strip slots for warriors and bears, and a rage bar.|r The Resource ticker now shows your rage as a plain red gauge (it does not tick) for warriors and druids in bear form, with a new Rage option on the Resource ticker page. With your own spell list empty, a warrior's strip shows Mortal Strike, Bloodthirst or Heroic Strike, plus a second slot that becomes Execute or Overpower while the game says you can cast them and Heroic Strike otherwise. A bear's strip shows Mangle (or Maul) and Swipe. Spells you have not learned are skipped." },

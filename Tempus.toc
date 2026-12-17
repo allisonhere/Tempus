@@ -79,6 +79,9 @@ Modules\CombatPulse\State.lua
 Modules\CombatPulse\CombatPulse.lua
 Modules\CombatPulse\Pages.lua
 
+Modules\Professions\Planner.lua
+Modules\Professions\Scan.lua
+Modules\Professions\Module.lua
 Modules\Market\Market.lua
 Modules\GearAdvisor\EquipRules.lua
 Modules\GearAdvisor\Weights.lua

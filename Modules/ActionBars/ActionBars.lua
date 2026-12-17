@@ -176,17 +176,9 @@ local function ActionSlot(b)
     return T.Num(slot) and slot or nil
 end
 
-function AB:GreyButton(b)
-    local icon = b.tempusIcon
-    if not icon then return end
-    local slot = AB.db and AB.db.greyOnCooldown and ActionSlot(b)
-    if not slot then
-        b.tempusCdDur = nil
-        if b.tempusGreyed then b.tempusGreyed = nil; S.SetGrey(icon, false) end
-        return
-    end
-    b.tempusGreyed = true
-    local now, down = GetTime(), nil
+-- Whether the slot's own cooldown is running: true, false, or nil when the game will not say.
+local function SlotDown(slot, now)
+    local down
     if C_ActionBar and C_ActionBar.GetActionCooldown then
         local ok, info = pcall(C_ActionBar.GetActionCooldown, slot)
         if ok and type(info) == "table" then
@@ -197,18 +189,70 @@ function AB:GreyButton(b)
         local ok, start, duration = pcall(GetActionCooldown, slot)
         if ok then down = S.CooldownDown(start, duration, nil, nil, now) end
     end
-    if not down and GetActionInfo then
-        -- Items (the Hearthstone) can report no cooldown on the slot; ask the item itself.
-        local ok, kind, id = pcall(GetActionInfo, slot)
-        local fn = C_Item and C_Item.GetItemCooldown or GetItemCooldown
-        if ok and kind == "item" and T.Num(id) and fn then
-            local ok2, start, duration = pcall(fn, id)
-            if ok2 then
-                local d = S.CooldownDown(start, duration, nil, nil, now)
-                if d ~= nil then down = d end
-            end
-        end
+    return down
+end
+
+-- The cooldown of the item in a slot, asked of the item itself: whether it is running (true, false or nil
+-- when it cannot be told), then its start and duration. Nothing for a slot that holds no item.
+local function ItemCooldown(slot, now)
+    if not GetActionInfo then return nil end
+    local ok, kind, id = pcall(GetActionInfo, slot)
+    local fn = C_Item and C_Item.GetItemCooldown or GetItemCooldown
+    if not (ok and kind == "item" and T.Num(id) and fn) then return nil end
+    local ok2, start, duration = pcall(fn, id)
+    if not ok2 then return nil end
+    return S.CooldownDown(start, duration, nil, nil, now), start, duration
+end
+
+-- The sweep for an item whose slot reports no cooldown: Blizzard's button draws none then, so Tempus draws
+-- it on a cooldown frame of its own. No start clears it.
+local function ItemSweep(b, start, duration)
+    local cd = b.tempusItemCd
+    if not start then
+        if cd and cd.tempusStart then cd.tempusStart = nil; cd:Clear() end
+        return
     end
+    if not cd then
+        cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+        cd:SetAllPoints(b)
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        local blizzard = Region(b, "cooldown", "Cooldown")
+        if blizzard and blizzard.GetFrameLevel then cd:SetFrameLevel(blizzard:GetFrameLevel()) end
+        cd:HookScript("OnCooldownDone", function() AB:GreyButton(b) end)
+        b.tempusItemCd = cd
+    end
+    if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, AB.db and AB.db.swipeAlpha or 0.8) end
+    -- Countdown numbers follow the game's own setting, like the buttons beside it.
+    if cd.SetHideCountdownNumbers and C_CVar and C_CVar.GetCVarBool then
+        cd:SetHideCountdownNumbers(not C_CVar.GetCVarBool("countdownForCooldowns"))
+    end
+    -- The button updates many times a second; the sweep is only set when the cooldown is a new one.
+    if cd.tempusStart == start and cd.tempusDuration == duration then return end
+    cd.tempusStart, cd.tempusDuration = start, duration
+    if not pcall(cd.SetCooldown, cd, start, duration) then cd.tempusStart = nil; cd:Clear() end
+end
+
+function AB:GreyButton(b)
+    local icon = b.tempusIcon
+    if not icon then return end
+    local slot = ActionSlot(b)
+    local now = GetTime()
+    local down = slot and SlotDown(slot, now)
+    -- Items (the Hearthstone) can report no cooldown on the slot; ask the item itself, and draw the sweep
+    -- the button is then missing.
+    local itemStart, itemDuration
+    if slot and not down then
+        local running, start, duration = ItemCooldown(slot, now)
+        if running ~= nil then down = running end
+        if running then itemStart, itemDuration = start, duration end
+    end
+    ItemSweep(b, itemStart, itemDuration)
+    if not (slot and AB.db and AB.db.greyOnCooldown) then
+        b.tempusCdDur = nil
+        if b.tempusGreyed then b.tempusGreyed = nil; S.SetGrey(icon, false) end
+        return
+    end
+    b.tempusGreyed = true
     if down == nil and C_ActionBar and C_ActionBar.GetActionCooldownDuration then
         local ok, dur = pcall(C_ActionBar.GetActionCooldownDuration, slot)
         -- No tint fallback: Blizzard colours these icons for range and mana.
@@ -504,11 +548,12 @@ T:NewModule("actionbars", {
         ev:RegisterEvent("ACTIONBAR_SHOWGRID")
         ev:RegisterEvent("ACTIONBAR_HIDEGRID")
         if C_EditMode then ev:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED") end
-        for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE" }) do
+        for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE", "BAG_UPDATE_COOLDOWN" }) do
             pcall(ev.RegisterEvent, ev, event)
         end
         ev:SetScript("OnEvent", T:Wrap("actionbars.events", function(_, event)
-            if event == "SPELL_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_USABLE" then
+            if event == "SPELL_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_USABLE"
+                or event == "BAG_UPDATE_COOLDOWN" then
                 AB:GreyAll()
                 return
             end

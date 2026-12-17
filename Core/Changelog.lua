@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.26.1", sections = {
+        { title = "Fixed", items = {
+            { 0, "|cffffffffHearthstone cooldown sweep on action bars.|r An item on a bar whose slot reports no cooldown, such as the Hearthstone, greyed out but showed no sweep. Tempus now draws the sweep, and the countdown numbers if you have them on, from the item's own cooldown." },
+        } },
+    } },
     { version = "2.26.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffGear scores everywhere.|r A new Gear scores module (Convenience > Gear scores) adds a line to item tooltips showing how much the item would improve your whole character for the build Gear Advisor judges you as, for example |cff9fd6ff+4.2%|r in green or |cff9fd6ff-1.3%|r in red. It picks the slot the item would really take: the weaker ring or trinket, the off hand, or both hands for a two-hander, and a shield tank is never told a two-hander helps. Items you cannot wear show nothing, items you wear say so, and an item the game has not loaded yet fills in a moment later. If Sharpie's Gear Judge is installed, its percent is listed beneath as a second opinion. The percent also appears beside the item on group loot roll windows." },

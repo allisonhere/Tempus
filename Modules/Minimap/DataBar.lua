@@ -328,6 +328,78 @@ Add("zone", "Zone", {
     click = function() if ToggleWorldMap then ToggleWorldMap() end end,
 })
 
+-- Ammunition: arrows and shot, counted apart. A count turns amber when it is running low.
+local LOW_AMMO = 200
+local PROJECTILE, ARROW, BULLET = 6, 2, 3      -- item class and its two subclasses
+
+-- Arrows and shot carried in the bags, or nil when the bags cannot be read.
+function DB.AmmoCarried()
+    local C = C_Container
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo and instant) then return nil end
+    local arrows, shot = 0, 0
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        local slotsOK, slots = pcall(C.GetContainerNumSlots, bag)
+        for slot = 1, slotsOK and T.Num(slots) and slots or 0 do
+            local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
+            if ok and type(info) == "table" and T.Num(info.itemID) then
+                local known, _, _, _, _, _, class, sub = pcall(instant, info.itemID)
+                if known and class == PROJECTILE then
+                    local n = T.Num(info.stackCount) and info.stackCount or 1
+                    if sub == ARROW then arrows = arrows + n elseif sub == BULLET then shot = shot + n end
+                end
+            end
+        end
+    end
+    return arrows, shot
+end
+
+-- The count in the ammo slot: used when the bags show no ammunition.
+function DB.AmmoCount()
+    local ammoSlot = 0
+    local slotInfo = (C_PaperDollInfo and C_PaperDollInfo.GetInventorySlotInfo) or GetInventorySlotInfo
+    local slotOK, slot = pcall(slotInfo, "AmmoSlot")
+    if slotOK and T.Num(slot) then ammoSlot = slot end
+    local ok, count = pcall(GetInventoryItemCount, "player", ammoSlot)
+    if not ok or not T.Num(count) then return end
+    -- The inventory count API can return one for an empty slot.
+    if count == 1 then
+        local textureOK, texture = pcall(GetInventoryItemTexture, "player", ammoSlot)
+        if not textureOK or T.issecret(texture) then return end
+        if not texture then return 0 end
+    end
+    return count
+end
+
+local function AmmoText(count)
+    return ("|cff%s%s|r"):format(count and count < LOW_AMMO and "ffbf62" or T.accentHex, count or "--")
+end
+
+-- What to show as { { label, count }, ... }: arrows and shot when both are carried, else the one kind as "Ammo".
+function DB.AmmoParts()
+    local arrows, shot = DB.AmmoCarried()
+    if arrows and arrows > 0 and shot > 0 then return { { "Arrows", arrows }, { "Shot", shot } } end
+    local carried = (arrows or 0) + (shot or 0)
+    return { { "Ammo", carried > 0 and carried or DB.AmmoCount() } }
+end
+
+Add("ammo", "Ammo", {
+    events = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED" },
+    text = function()
+        local out = {}
+        for i, part in ipairs(DB.AmmoParts()) do out[i] = part[1] .. " " .. AmmoText(part[2]) end
+        return table.concat(out, "  ")
+    end,
+    tooltip = function(tt)
+        tt:AddLine("Ammunition", 1, 1, 1)
+        for _, part in ipairs(DB.AmmoParts()) do
+            tt:AddDoubleLine(part[1] == "Ammo" and "Remaining" or part[1], part[2] or "--", 0.7, 0.75, 0.8, 1, 1, 1)
+        end
+        tt:AddLine(" ")
+        tt:AddLine("A count turns amber below " .. LOW_AMMO, 0.5, 0.8, 1)
+    end,
+})
+
 function DB:TextList()
     local list = { { "NONE", "Empty" } }
     for key, def in pairs(DB.texts) do list[#list + 1] = { key, def.label } end

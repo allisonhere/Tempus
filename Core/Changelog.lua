@@ -1,8 +1,18 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
-    { version = "2.26.1", sections = {
+    { version = "2.27.0", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffGear Advisor lists every source of upgrades.|r Next to the auction listings, the window now lists gear your professions can make and gear you already own. Crafted gear shows what the materials cost and, for a recipe you have not learned, where it comes from; recipes your other characters know are listed too. Owned gear is what sits in your bags, in your bank, or unbound on another character. Buttons at the top narrow the list to |cffffffffAll|r, |cffffffffAuction|r, |cffffffffCraft|r or |cffffffffOwned|r. The button on the detail pane fits the source: |cffffffffFind|r searches the auction house, |cffffffffRecipes|r opens the Professions window, |cffffffffEquip|r puts the item on." },
+            { 0, "|cffffffffEquip upgrades.|r A button in the Gear Advisor window puts on every upgrade already in your bags: the best item for each slot, both rings and both trinkets, and a two-hander only when it beats a main hand and an off hand together. It never runs in combat." },
+            { 0, "|cffffffffBest quest reward.|r When a quest offers a choice of rewards, the one that helps your character most is marked \"Best\" with its percent, and other upgrades show theirs. Tempus never picks a reward for you. Turn it off under Convenience > Gear scores." },
+            { 0, "|cffffffffSets and enchants in gear scores.|r Item tooltips and the Gear Advisor detail pane now warn when an item would break a set you wear or replace an enchanted item, and say when it adds to a set. The percent itself does not change: Tempus puts no value on set bonuses or enchants." },
+        } },
+        { title = "Changed", items = {
+            { 0, "|cffffffffGear Advisor loads item data once.|r Each item is asked for once instead of on every refresh, an item that has loaded is remembered for the session, and an item the game cannot load is no longer waited for. The list is no longer worked out again each time an unrelated item loads somewhere in the game." },
+        } },
         { title = "Fixed", items = {
+            { 0, "|cffffffffGear Advisor's footer stays inside the window.|r The line under the list is shorter and wraps onto a second line, and the loading status has its own place above the detail pane." },
             { 0, "|cffffffffHearthstone cooldown sweep on action bars.|r An item on a bar whose slot reports no cooldown, such as the Hearthstone, greyed out but showed no sweep. Tempus now draws the sweep, and the countdown numbers if you have them on, from the item's own cooldown." },
         } },
     } },

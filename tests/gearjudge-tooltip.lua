@@ -49,6 +49,37 @@ tip = NewTip("item:2")
 TT.AddTooltip(tip)
 assert(tip.lines[1][1] == "Tempus: Fury (Off hand)" and tip.lines[1][2] == "-1.3%" and tip.lines[1][3] == 1)
 assert(tip.lines[2][1] == "Estimated" and tip.lines[3][1] == "Needs level 60")
+-- warnings are amber and perks green, right under the score line and ahead of the gray notes
+verdict = { status = "OK", upgradePct = 3, specName = "Fury", slot = 1, replaces = { 1 }, note = "Estimated",
+    warnings = { "Breaks Battlegear of Might: you wear 3 of it", "Your head is enchanted; the enchant is lost" },
+    perks = { "Battlegear of Wrath: 2 of it worn with this" } }
+tip = NewTip("item:20")
+TT.AddTooltip(tip)
+assert(#tip.lines == 5, "score, two warnings, a perk, the note: " .. #tip.lines)
+assert(tip.lines[2][1] == "Breaks Battlegear of Might: you wear 3 of it" and tip.lines[3][1] == "Your head is enchanted; the enchant is lost")
+for i = 2, 3 do
+    local w = tip.lines[i]
+    assert(w[2] == nil and w[3] == 1 and w[4] > 0.5 and w[4] < 0.9 and w[5] < 0.4, "warnings are amber")
+end
+local p = tip.lines[4]
+assert(p[1] == "Battlegear of Wrath: 2 of it worn with this" and p[4] > p[3] and p[4] > p[5] and p[4] > 0.9, "perks are green")
+assert(tip.lines[5][1] == "Estimated" and tip.lines[5][3] == 0.6, "the note keeps its place and color")
+-- empty lists add nothing
+verdict = { status = "OK", upgradePct = 3, specName = "Fury", slot = 1, replaces = { 1 }, warnings = {}, perks = {} }
+tip = NewTip("item:21")
+TT.AddTooltip(tip)
+assert(#tip.lines == 1, "no warnings, no extra lines")
+-- the loot roll label stays the bare percent
+verdict = { status = "OK", upgradePct = 3, specName = "Fury", slot = 1, replaces = { 1 },
+    warnings = { "Your head is enchanted; the enchant is lost" }, perks = {} }
+GetLootRollItemLink = function() return "item:22" end
+local label = {}
+local roll = { rollID = 1, tempusGearLabel = {
+    SetText = function(_, s) label.text = s end, SetTextColor = function() end, Show = function() end, Hide = function() end } }
+TT.UpdateRoll(roll)
+assert(label.text == "+3.0%", "roll label: " .. tostring(label.text))
+GetLootRollItemLink = nil
+
 -- two-hander
 local left = TT.Line({ upgradePct = 2, specName = "Arms", slot = 16, replaces = { 16, 17 } })
 assert(left == "Tempus: Arms (Main hand + Off hand)", left)

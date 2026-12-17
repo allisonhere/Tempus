@@ -3,7 +3,7 @@
 local _, T = ...
 local GA = T.GearAdvisor or {}
 T.GearAdvisor = GA
-local JM = { defaults = { tooltip = true, loot = true, share = true } }
+local JM = { defaults = { tooltip = true, loot = true, share = true, questRewards = true } }
 GA.Module = JM
 
 local REASON_TEXT = {
@@ -61,6 +61,7 @@ T:RegisterPage("convenience", { key = "gearjudge", label = "Gear scores", order 
     p:Section("Gear scores", "Gear Advisor's judgment, everywhere you decide about an item, not just at the auction house. The percent is how much better your whole character gets, by the same stat weights Gear Advisor ranks listings with, for the build chosen under Gear Report > Score gear as. The weights are community estimates, so treat it as a guide.")
     p:Check(cfg, "tooltip", "Show the upgrade percent on item tooltips", "A line under the item: for example +4.2% (green) or -1.3% (red), compared with what you wear in the slot it would take. Items you cannot use show nothing.")
     p:Check(cfg, "loot", "Show the upgrade percent on loot roll windows", "Puts the percent beside the item name on Need / Greed rolls.")
+    p:Check(cfg, "questRewards", "Mark the best quest reward", "When a quest lets you choose a reward, the choice that helps your character most is labeled Best with its percent, and other upgrades show their percent. Nothing is marked when no choice is an upgrade. You still pick the reward yourself.")
     p:Check(cfg, "share", "Answer my group's gear score requests", "Tempus and Sharpie's Gear Judge users can ask your group how much an item would help each member. Turn this off to stay silent. Only the item, the percent, the two scores, the slot and your build are sent; nothing else.")
     p:Paragraph("Type /tempus judge <shift-click an item> to score one in chat, or /tempus judge raid <item> to ask the raid (also party, guild and instance). Other addons can read the same scores from TempusGearAdvisorAPI.")
 end })
@@ -72,5 +73,6 @@ T:NewModule("gearjudge", {
     OnEnable = function()
         if GA.Tooltip and GA.Tooltip.Init then GA.Tooltip.Init() end
         if GA.Group and GA.Group.Init then GA.Group.Init() end
+        if GA.QuestRewards and GA.QuestRewards.Init then GA.QuestRewards.Init() end
     end,
 })

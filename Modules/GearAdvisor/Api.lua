@@ -15,7 +15,7 @@ local A = { callbacks = {}, cache = {}, cacheSize = 0 }
 GA.Api = A
 
 A.API_VERSION = 1
-local MAX_CACHE = 400
+local MAX_CACHE = 4000      -- an auction scan can hold well over a thousand pieces of gear; a small cache would be thrown away mid-list
 
 local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -51,14 +51,29 @@ local function InfoFor(link)
     loc = type(loc) == "string" and loc or ""
     if loc == "" then return { itemID = id, classID = classID, subClassID = subClassID, equipLoc = "" } end
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    local name, _, _, _, minLevel = Call(getInfo, link)
+    -- The item set is the 16th value, past what Call hands back.
+    local name, minLevel, setID
+    if type(getInfo) == "function" then
+        local ok
+        ok, name, _, _, _, minLevel, _, _, _, _, _, _, _, _, _, _, setID = pcall(getInfo, link)
+        if not ok then name = nil end
+    end
     if not name then
         if C_Item and C_Item.RequestLoadItemDataByID then Call(C_Item.RequestLoadItemDataByID, id) end
         return nil
     end
     local uniqueOf = C_Item and C_Item.GetItemUniquenessByID
+    local setName
+    if Num(setID) and setID ~= 0 then
+        -- Not every client can name a set: the judge then speaks of "a set".
+        local named = Call((C_Item and C_Item.GetItemSetInfo) or GetItemSetInfo, setID)
+        if type(named) == "string" and named ~= "" and not (T.issecret and T.issecret(named)) then setName = named end
+    else
+        setID = nil
+    end
     return { itemID = id, classID = classID, subClassID = subClassID, equipLoc = loc,
-        minLevel = Num(minLevel) and minLevel or nil, unique = uniqueOf and Call(uniqueOf, id) == true or false }
+        minLevel = Num(minLevel) and minLevel or nil, unique = uniqueOf and Call(uniqueOf, id) == true or false,
+        setID = setID, setName = setName }
 end
 
 local function StatsFor(link)

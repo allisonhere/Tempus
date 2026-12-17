@@ -109,6 +109,9 @@ Modules\GearAdvisor\TalentTabsData.lua
 Modules\GearAdvisor\Confidence.lua
 Modules\GearAdvisor\Judge.lua
 Modules\GearAdvisor\Api.lua
+Modules\GearAdvisor\Sources.lua
+Modules\GearAdvisor\Equip.lua
+Modules\GearAdvisor\QuestRewards.lua
 Modules\GearAdvisor\Group.lua
 Modules\GearAdvisor\Tooltip.lua
 Modules\GearAdvisor\Module.lua

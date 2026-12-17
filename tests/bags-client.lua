@@ -103,6 +103,33 @@ assert(conflictClient:DisableConflicts(conflicts), "conflicts can be disabled")
 assert(disabled[1] == "Bagnon" and disabled[2] == "BagBrother",
     "only enabled family members are disabled for this character")
 
+-- Toggling from our own button: CloseAllBags is hooked to queue a "closed" sync, so an open request must
+-- override it or the window flashes open and shuts on the next frame.
+do
+    local timers, hooks, synced = {}, {}, {}
+    local function noop() end
+    local env = {
+        NUM_BAG_SLOTS = 2, BANK_CONTAINER = -1,
+        UIParent = {},
+        CreateFrame = function() return { Hide = noop } end,
+        hooksecurefunc = function(name, fn) if type(name) == "string" then hooks[name] = fn end end,
+        C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
+        C_Container = { GetContainerNumSlots = function() return 1 end },
+    }
+    env.CloseAllBags = function() if hooks.CloseAllBags then hooks.CloseAllBags() end end
+    env.ToggleAllBags = noop
+    local client = Client.New(env)
+    assert(client:Claim(function(shown) synced[#synced + 1] = shown end, function() return false end))
+    client:CloseCarried()
+    client:QueueStockSync(true)
+    for _, fn in ipairs(timers) do fn() end
+    assert(#synced == 1 and synced[1] == true, "an explicit open wins over the close queued by CloseAllBags")
+    timers, synced = {}, {}
+    client:CloseCarried()
+    for _, fn in ipairs(timers) do fn() end
+    assert(#synced == 1 and synced[1] == false, "a plain CloseAllBags still closes")
+end
+
 -- Item level, durability, cooldowns, comparison, money and currencies.
 do
     local worn = { [16] = "item:worn1", [17] = "item:worn2" }

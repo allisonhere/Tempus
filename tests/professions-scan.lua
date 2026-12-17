@@ -66,6 +66,17 @@ open = {}
 assert(Scan.Read() == nil)
 open = { professionName = "First Aid", skillLevel = 40, maxSkillLevel = 75 }
 
+-- The window need not be open (this client keeps the last list): the profession comes from the first recipe,
+-- and a child skill line name is matched to the live skill.
+open = { professionName = "", skillLevel = 0, maxSkillLevel = 0 }
+C_TradeSkillUI.GetProfessionInfoByRecipeID = function() return { professionName = "Classic First Aid", skillLevel = 1, maxSkillLevel = 1, parentProfessionName = "" } end
+local hidden = Scan.Read()
+assert(hidden and hidden.name == "First Aid" and hidden.skill == 42 and hidden.max == 75, "matched to the live skill by name")
+C_TradeSkillUI.GetProfessionInfoByRecipeID = function() return { professionName = "Midnight Tailoring", skillLevel = 3, maxSkillLevel = 5, parentProfessionName = "Tailoring" } end
+assert(Scan.Read() == nil, "a profession the character does not have is not saved with made-up skill")
+C_TradeSkillUI.GetProfessionInfoByRecipeID = nil
+open = { professionName = "First Aid", skillLevel = 40, maxSkillLevel = 75 }
+
 -- Saved per character.
 assert(Scan.Scan() and TempusDB.professionData["Tester - Realm"]["First Aid"].recipes[1].id == 10)
 assert(Scan.List()[1].name == "First Aid")

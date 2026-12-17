@@ -109,6 +109,7 @@ end
 T:RegisterPage("professions", { key = "planner", label = "Leveling planner", order = 1, build = function(p)
     local cfg = function() return T.db.professions end
     p:Section("Leveling planner", "The cheapest way to raise a profession, from the recipes you know. Tempus reads your recipes each time you open a profession window, so open each one once. Cost comes from your last auction scan (Convenience > Gear Report), or about four times a vendor's buyback price for vendor goods, less what the finished items resell for.")
+    if #Scan.List() == 0 then Scan.ScanNow() end
     local list = Scan.List()
     if #list == 0 then
         p:Paragraph("No profession read yet. Open a profession window (the hammer and pick button) and this page fills in.")

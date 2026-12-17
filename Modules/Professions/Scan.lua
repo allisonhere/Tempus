@@ -69,26 +69,52 @@ local function Reagents(recipeID)
     return reagents, output
 end
 
--- The open profession as { name, skill, max, at, recipes }, or nil when no window is open or the game gives no list.
+-- The live skill entry for a profession name from the recipe list: exact, else one name inside the other
+-- ("Engineering" and a child skill line such as "Classic Engineering").
+local function LiveFor(name)
+    if type(name) ~= "string" or name == "" then return nil, nil end
+    local skills = Sc.Skills()
+    if skills[name] then return skills[name], name end
+    local lower = name:lower()
+    for key, entry in pairs(skills) do
+        local k = key:lower()
+        if lower:find(k, 1, true) or k:find(lower, 1, true) then return entry, key end
+    end
+    return nil, nil
+end
+
+-- The profession the game is listing recipes for, as { name, skill, max, at, recipes }, or nil when it lists
+-- none. The window need not be open: the game keeps the list of the last profession it showed. The name comes
+-- from the base profession info when a window is open, else from the first recipe's profession.
 function Sc.Read()
     local TS = C_TradeSkillUI
     if not (TS and TS.GetAllRecipeIDs and TS.GetRecipeInfo) then return nil end
-    local base = Call(TS.GetBaseProfessionInfo)
-    local name = type(base) == "table" and base.professionName
-    if type(name) ~= "string" or name == "" then return nil end
-    local skill, max = Num(base.skillLevel) and base.skillLevel or nil, Num(base.maxSkillLevel) and base.maxSkillLevel or nil
-    local live = Sc.Skills()[name]
-    if live then skill, max = live.skill or skill, live.max or max end
     local ids = Call(TS.GetAllRecipeIDs)
     if type(ids) ~= "table" or #ids == 0 then return nil end
+    local base = Call(TS.GetBaseProfessionInfo)
+    local info = type(base) == "table" and type(base.professionName) == "string" and base.professionName ~= "" and base or nil
+    if not info then info = Call(TS.GetProfessionInfoByRecipeID, ids[1]) end
+    if type(info) ~= "table" then return nil end
+    local name = info.professionName
+    if type(info.parentProfessionName) == "string" and info.parentProfessionName ~= "" then name = info.parentProfessionName end
+    if type(name) ~= "string" or name == "" then return nil end
+    local skill, max = Num(info.skillLevel) and info.skillLevel or nil, Num(info.maxSkillLevel) and info.maxSkillLevel or nil
+    local live, liveName = LiveFor(name)
+    if live then
+        name, skill, max = liveName, live.skill or skill, live.max or max
+    elseif next(Sc.Skills()) then
+        return nil          -- not one of this character's professions (a linked one, say)
+    end
+    if Call(TS.IsTradeSkillLinked) == true then return nil end
+    if not skill then return nil end
     local recipes = {}
     for _, id in ipairs(ids) do
-        local info = Call(TS.GetRecipeInfo, id)
-        if type(info) == "table" and info.learned and not (info.isRecraft or info.isDummyRecipe or info.isGatheringRecipe or info.isSalvageRecipe)
-            and Num(info.relativeDifficulty) and Num(info.maxTrivialLevel) then
+        local ri = Call(TS.GetRecipeInfo, id)
+        if type(ri) == "table" and ri.learned and not (ri.isRecraft or ri.isDummyRecipe or ri.isGatheringRecipe or ri.isSalvageRecipe)
+            and Num(ri.relativeDifficulty) and Num(ri.maxTrivialLevel) then
             local reagents, output = Reagents(id)
-            recipes[#recipes + 1] = { id = id, name = info.name, icon = info.icon, link = info.hyperlink,
-                difficulty = info.relativeDifficulty, gray = info.maxTrivialLevel, skill = skill, reagents = reagents, output = output }
+            recipes[#recipes + 1] = { id = id, name = ri.name, icon = ri.icon, link = ri.hyperlink,
+                difficulty = ri.relativeDifficulty, gray = ri.maxTrivialLevel, skill = skill, reagents = reagents, output = output }
         end
     end
     if #recipes == 0 then return nil end
@@ -149,6 +175,10 @@ end
 function Sc.MakePlan(name, to)
     local store = Sc.Store() or {}
     local data = store[name]
+    if not data then
+        Sc.ScanNow()
+        data = store[name]
+    end
     if not data then return nil, "Open the " .. name .. " window once so Tempus can read your recipes." end
     local live = Sc.Skills()[name]
     local view = { skill = live and live.skill or data.skill, max = live and live.max or data.max, recipes = data.recipes }
@@ -182,11 +212,34 @@ local function ScheduleScan(opened)
     if C_Timer and C_Timer.After then C_Timer.After(0.6, Go) else Go() end
 end
 
+-- The profession window is created when its addon loads; if this client does not send the trade skill events,
+-- showing the window is the signal instead.
+local function HookWindow()
+    local frame = _G.ProfessionsFrame
+    if Sc.windowHooked or not (frame and frame.HookScript) then return end
+    Sc.windowHooked = true
+    frame:HookScript("OnShow", function()
+        Sc.seen["ProfessionsFrame:OnShow"] = (Sc.seen["ProfessionsFrame:OnShow"] or 0) + 1
+        if Sc.OnSkills then pcall(Sc.OnSkills) end
+        ScheduleScan(true)
+    end)
+end
+
+-- Read now, if the game has a profession list; used when the planner is asked for and nothing is saved.
+function Sc.ScanNow()
+    local data = Sc.Scan()
+    if data and Sc.OnScanned then Sc.OnScanned(data) end
+    return data
+end
+
 function Sc.Init()
     if Sc.frame or not CreateFrame then return end
     local f = CreateFrame("Frame")
     for _, e in ipairs(Sc.EVENTS) do pcall(f.RegisterEvent, f, e) end
+    pcall(f.RegisterEvent, f, "ADDON_LOADED")
+    HookWindow()
     f:SetScript("OnEvent", function(_, event)
+        if event == "ADDON_LOADED" then HookWindow() return end
         Sc.seen[event] = (Sc.seen[event] or 0) + 1
         if event == "SKILL_LINES_CHANGED" or event == "TRADE_SKILL_SHOW" then
             if Sc.OnSkills then pcall(Sc.OnSkills) end

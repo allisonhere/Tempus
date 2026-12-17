@@ -706,7 +706,7 @@ do
                 -- Keep a short stack with the first occurrence so the source can be traced.
                 local last = T.log[#T.log]
                 if last and last.msg == tostring(msg):gsub("\n.*", ""):sub(1, 300) and not last.stack and debugstack then
-                    last.stack = debugstack(3, 8, 0):sub(1, 900)
+                    last.stack = debugstack(3, 24, 0):sub(1, 2400)
                 end
             end)
             return previous(msg, ...)

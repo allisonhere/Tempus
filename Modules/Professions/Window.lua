@@ -5,7 +5,7 @@ local S = T.Style
 T.Professions = T.Professions or {}
 local Win = {}
 T.Professions.Window = Win
-local Planner, Scan = T.Professions.Planner, T.Professions.Scan
+local Planner, Scan, Guides = T.Professions.Planner, T.Professions.Scan, T.Professions.Guides
 
 local W, H, RAIL_W, PAD = 900, 600, 214, 12
 local BAND_H, HEAD_H, TABS_H, FOOT_H = 32, 126, 34, 40
@@ -107,6 +107,26 @@ end
 
 local function ItemClick(row)
     if row.itemID and ShiftHeld() then InsertLink(Scan.ItemLink(row.itemID)) end
+end
+
+-- Point the Tempus waypoint arrow at a person from a guide.
+local function Waypoint(npc)
+    local way = Guides.Way(npc)
+    if not way then return end
+    local WP = T.Waypoints
+    if WP and WP.db and T:ModuleEnabled("waypoints") then WP:Command(way)
+    else T:Print("turn on the Waypoints module (General > Modules) to be pointed there. %s is at %.1f, %.1f%s.", npc.name, npc.x, npc.y, npc.zone and (" in " .. npc.zone) or "") end
+end
+
+local function NpcTip(row)
+    local npc = row.npc
+    if not npc then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetText(npc.name, 1, 1, 1)
+    if npc.zone then GameTooltip:AddLine(npc.zone, S.C.muted[1], S.C.muted[2], S.C.muted[3]) end
+    if npc.note then GameTooltip:AddLine(npc.note, 0.9, 0.92, 0.95, true) end
+    GameTooltip:AddLine(Guides.Way(npc) and ("Click: point the waypoint arrow at %.1f, %.1f."):format(npc.x, npc.y) or "No position known for this one.", 0.6, 0.65, 0.72, true)
+    GameTooltip:Show()
 end
 
 local function Hoverable(row, onEnter, onClick)
@@ -320,6 +340,47 @@ Make.stage = function(parent)
     return row
 end
 
+-- A step of a written guide: its skill range on the left, what to do on the right.
+Make.gstep = function(parent)
+    local row = CreateFrame("Frame", nil, parent)
+    row.bg = S.Tex(row, "BACKGROUND", S.C.card)
+    row.bg:SetAllPoints()
+    row.stripe = S.Accent(S.Tex(row, "ARTWORK"), 1)
+    row.stripe:SetPoint("TOPLEFT", 0, 0)
+    row.stripe:SetPoint("BOTTOMLEFT", 0, 0)
+    row.stripe:SetWidth(3)
+    row.range = S.Text(row, 12)
+    row.range:SetPoint("TOPLEFT", 12, -8)
+    row.here = S.Text(row, 10, T.accent)
+    row.here:SetPoint("TOPLEFT", 12, -25)
+    row.here:SetText("you are here")
+    row.text = S.Text(row, 11)
+    row.text:SetPoint("TOPLEFT", 96, -8)
+    row.text:SetWidth(LIST_W - 108)
+    row.text:SetWordWrap(true)
+    row.text:SetJustifyV("TOP")
+    if row.text.SetSpacing then row.text:SetSpacing(3) end
+    return row
+end
+
+Make.npc = function(parent)
+    local row = CreateFrame("Button", nil, parent)
+    row.name = S.Text(row, 11)
+    row.name:SetPoint("LEFT", 96, 0)
+    row.name:SetWidth(200)
+    row.name:SetWordWrap(false)
+    row.zone = S.Text(row, 11, S.C.muted)
+    row.zone:SetPoint("LEFT", 300, 0)
+    row.zone:SetWidth(220)
+    row.zone:SetWordWrap(false)
+    row.way = S.Text(row, 10, T.accent)
+    row.way:SetPoint("RIGHT", -8, 0)
+    row.way:SetJustifyH("RIGHT")
+    row.way:SetText("set waypoint")
+    Hoverable(row, NpcTip, function(r) if r.npc then Waypoint(r.npc) end end)
+    return row
+end
+
 Make.link = function(parent)
     local row = CreateFrame("Frame", nil, parent)
     row.box = T.UI.StyledEditBox(row, 470, 22)
@@ -474,9 +535,115 @@ local function PaintPlan(m)
     Text("An estimate. The game shows a recipe's color now, not the colors ahead, and does not publish skill-up chances, so Tempus uses the usual ones (orange always, yellow about three in four, green about one in four). The plan refreshes each time the profession window opens.")
 end
 
+local function NpcRows(list)
+    for _, npc in ipairs(list) do
+        local row = Take("npc", 22, 1)
+        row.npc = npc
+        row.name:SetText(npc.name)
+        row.zone:SetText(npc.zone or "")
+        row.way:SetShown(Guides.Way(npc) ~= nil)
+    end
+end
+
+-- What a written guide's step says to do, one thing per line.
+local function StepText(step, side)
+    local lines = {}
+    if step.title then lines[#lines + 1] = step.title end
+    for _, make in ipairs(Guides.Mine(step.make, side)) do
+        local mats = {}
+        for _, mat in ipairs(make.mats or {}) do mats[#mats + 1] = (mat.count and (mat.count .. " ") or "") .. mat.name end
+        lines[#lines + 1] = (make.alt and "or " or "") .. (make.count and (make.count .. " x ") or "") .. make.name
+            .. (#mats > 0 and ("  |cff8c95a3" .. table.concat(mats, ", ") .. "|r") or "")
+        if make.note then lines[#lines + 1] = "|cff8c95a3" .. make.note .. "|r" end
+    end
+    if step.gather then lines[#lines + 1] = "Gather " .. table.concat(step.gather, ", ") end
+    for _, place in ipairs(Guides.Side(step.zones, side)) do
+        lines[#lines + 1] = (place.best and "|cffffd24c" or "") .. place.zone .. (place.best and "|r" or "")
+            .. (place.note and ("  |cff8c95a3" .. place.note .. "|r") or "")
+    end
+    if step.note then lines[#lines + 1] = "|cff8c95a3" .. step.note .. "|r" end
+    return table.concat(lines, "\n"), #lines
+end
+
+local function GuideStep(step, m, side)
+    local row = Take("gstep", 40, 3)
+    local here = step.from <= m.skill and m.skill < step.to
+    row.range:SetText(("%d to %d"):format(step.from, step.to))
+    Color(row.range, here and T.accent or S.C.muted)
+    row.stripe:SetShown(here)
+    row.here:SetShown(here)
+    local text, lines = StepText(step, side)
+    row.text:SetText(text)
+    Grow(row, math.max(here and 44 or 30, TextHeight(row.text, 14 * lines) + 16))
+    NpcRows(Guides.Mine(step.npcs, side))
+end
+
+-- Materials of a written guide against what is held.
+local function MaterialRows(items, m)
+    for _, item in ipairs(items) do
+        local row = Take("item", 24, 1)
+        local have = Scan.Have(item.id)
+        local missing = math.max(0, item.count - have)
+        local price = m.priceOf(item.id)
+        row.itemID = item.id
+        row.tip = item.vendor and "Sold by vendors. Shift-click: link it in chat." or price and ("About %s each. Shift-click: link it in chat."):format(Coins(price))
+            or "No known price. Shift-click: link it in chat."
+        row.icon:SetTexture(Scan.ItemIcon(item.id))
+        row.name:SetText(item.name)
+        row.count:SetText(("%d / %d"):format(math.min(have, item.count), item.count))
+        Color(row.count, missing == 0 and GOOD or S.C.text)
+        Color(row.name, missing == 0 and GOOD or S.C.text)
+        row.cost:SetText(missing == 0 and "|cff73d980ready|r" or item.vendor and "|cff8c95a3vendor|r" or price and Coins(price * missing) or "")
+    end
+end
+
+-- The parts of a written guide that are not steps: where to learn it, what to buy, and where it came from.
+local function PaintGuideBook(guide, m, side)
+    local trainers = guide.trainers
+    local start = trainers and Guides.Side(trainers.start, side) or {}
+    if #start > 0 or (trainers and trainers.note) then
+        Head("Where to learn it")
+        if trainers.note then Text(trainers.note) end
+        for _, place in ipairs(start) do
+            Text(place.zone .. (place.note and ("  |cff8c95a3" .. place.note .. "|r") or ""), S.C.text)
+            NpcRows(place.npcs or {})
+        end
+    end
+    local headed
+    for _, list in ipairs(guide.materials or {}) do
+        if list.to > m.skill then
+            if not headed then Head("Materials", "you hold / needed"); headed = true end
+            Text(("%d to %d"):format(list.from, list.to) .. (list.note and ("  |cff8c95a3" .. list.note .. "|r") or ""), S.C.text)
+            MaterialRows(list.items, m)
+        end
+    end
+    local recipes = Guides.Mine(guide.recipes, side)
+    if #recipes > 0 then
+        Head("Recipes to buy or find")
+        for _, recipe in ipairs(recipes) do
+            local parts = {}
+            if recipe.skill then parts[#parts + 1] = "skill " .. recipe.skill end
+            if recipe.cost then parts[#parts + 1] = recipe.cost end
+            if recipe.source then parts[#parts + 1] = recipe.source end
+            Text(recipe.name .. (#parts > 0 and ("  |cff8c95a3" .. table.concat(parts, "  ·  ") .. "|r") or "")
+                .. (recipe.note and ("\n|cff8c95a3" .. recipe.note .. "|r") or ""), S.C.text)
+            NpcRows(Guides.Mine(recipe.npcs, side))
+        end
+    end
+    Head("Source")
+    Text(("The steps, trainers and amounts come from the WoW Forever %s guide on WoW-Professions.com. Its route maps and the full write-up are on the page."):format(m.name))
+    local row = Take("link", 28, 6)
+    row.url = guide.url
+    row.box:SetText(guide.url)
+    row.box:SetCursorPosition(0)
+end
+
 local function PaintGuide(m)
+    local guide = Guides.For(m.name)
+    local side = Guides.Faction()
     Head(("The road to %d"):format(Planner.MAX), ("%d of %d"):format(m.skill, Planner.MAX))
-    for _, stage in ipairs(Planner.Guide(m)) do
+    if guide and guide.notes and #guide.notes > 0 then Text("- " .. table.concat(guide.notes, "\n- ")) end
+    for i, stage in ipairs(Planner.Guide(m)) do
         local row = Take("stage", 56, 4)
         local done, current = stage.state == "done", stage.state == "current"
         row.name:SetText(stage.name)
@@ -496,40 +663,43 @@ local function PaintGuide(m)
         row.badge:SetText(badge)
         Color(row.badge, done and GOOD or (stage.canTrain or (current and not stage.trained)) and GOLD or current and T.accent or S.C.muted)
         if not done then
-            local lines = {}
-            if current and m.plan then
-                for _, step in ipairs(m.plan.steps) do
-                    lines[#lines + 1] = ("%d. Craft %s about %d time%s, until %d."):format(#lines + 1, step.recipe.name or "the recipe", step.crafts, step.crafts == 1 and "" or "s", step.to)
+            -- Learning the rank comes first: when, and from whom.
+            if not stage.trained and stage.needs then
+                Text(stage.canTrain and ("Visit a %s trainer and learn %s. It needs %d skill and raises the cap to %d."):format(m.name, stage.name, stage.needs, stage.to)
+                    or ("Learn %s at a trainer once you reach %d skill."):format(stage.name, stage.needs), stage.canTrain and GOLD or S.C.muted)
+                for _, rank in ipairs(guide and guide.trainers and guide.trainers.ranks or {}) do
+                    if rank.rank == stage.name then
+                        if rank.note then Text(rank.note) end
+                        NpcRows(Guides.Side(rank, side))
+                    end
                 end
-                if m.plan.stuck then lines[#lines + 1] = ("%d. %s"):format(#lines + 1, m.plan.stuck.reason) end
-            elseif current and not m.recipes then
-                lines[#lines + 1] = "Tempus has not read recipes for this profession. Open its window once; a profession with no recipes levels by gathering."
             end
-            if stage.canTrain then
-                lines[#lines + 1] = ("%sVisit a %s trainer and learn %s. It needs %d skill and raises the cap to %d."):format(
-                    current and m.plan and ((#lines + 1) .. ". ") or "", m.name, stage.name, stage.needs, stage.to)
-            elseif not stage.trained and stage.needs then
-                lines[#lines + 1] = ("Learn %s at a trainer once you reach %d skill."):format(stage.name, stage.needs)
-            end
-            if #lines > 0 then Text(table.concat(lines, "\n"), current and S.C.text or S.C.muted) end
-            for _, group in ipairs({ { stage.known, "Recipes you know that give skill-ups here" }, { stage.learn, "Not learned yet" } }) do
-                local recipes = group[1]
-                if #recipes > 0 then
-                    Text(group[2] .. (#recipes > STAGE_LIMIT and (" (%d, the first %d shown; all of them are on the Recipes tab)"):format(#recipes, STAGE_LIMIT) or ""))
-                    for i = 1, math.min(STAGE_LIMIT, #recipes) do RecipeRow(recipes[i], m) end
+            if guide then
+                for _, step in ipairs(Guides.Mine(Guides.StepsIn(guide, i == 1 and 0 or stage.from, stage.to), side)) do
+                    if step.to > m.skill then GuideStep(step, m, side) end
+                end
+            else
+                local lines = {}
+                if current and m.plan then
+                    for _, step in ipairs(m.plan.steps) do
+                        lines[#lines + 1] = ("%d. Craft %s about %d time%s, until %d."):format(#lines + 1, step.recipe.name or "the recipe", step.crafts, step.crafts == 1 and "" or "s", step.to)
+                    end
+                    if m.plan.stuck then lines[#lines + 1] = ("%d. %s"):format(#lines + 1, m.plan.stuck.reason) end
+                elseif current and not m.recipes then
+                    lines[#lines + 1] = "Tempus has not read recipes for this profession. Open its window once; a profession with no recipes levels by gathering."
+                end
+                if #lines > 0 then Text(table.concat(lines, "\n"), S.C.text) end
+                for _, group in ipairs({ { stage.known, "Recipes you know that give skill-ups here" }, { stage.learn, "Not learned yet" } }) do
+                    local recipes = group[1]
+                    if #recipes > 0 then
+                        Text(group[2] .. (#recipes > STAGE_LIMIT and (" (%d, the first %d shown; all of them are on the Recipes tab)"):format(#recipes, STAGE_LIMIT) or ""))
+                        for n = 1, math.min(STAGE_LIMIT, #recipes) do RecipeRow(recipes[n], m) end
+                    end
                 end
             end
         end
     end
-    local url = T.Professions.Module.GuideURL(m.name)
-    if url then
-        Head("Route maps and trainer locations")
-        Text(("WoW-Professions.com has a written %s guide for WoW Forever, with route maps, trainer locations and farming spots. Those are its author's work, so Tempus links to the guide rather than copying it. Paste the link into your browser."):format(m.name))
-        local row = Take("link", 28, 6)
-        row.url = url
-        row.box:SetText(url)
-        row.box:SetCursorPosition(0)
-    end
+    if guide then PaintGuideBook(guide, m, side) end
 end
 
 local function PaintRecipes(m)

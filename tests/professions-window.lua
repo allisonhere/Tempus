@@ -125,7 +125,7 @@ C_Item = {
 local held = { [100] = 3 }
 function GetItemCount(id) return held[id] or 0 end
 
-for _, file in ipairs({ "Planner", "Scan", "Window", "Module" }) do
+for _, file in ipairs({ "Planner", "Scan", "Guides", "Window", "Module" }) do
     assert(loadfile("Modules/Professions/" .. file .. ".lua"))("Tempus", T)
 end
 local Win, Scan = T.Professions.Window, T.Professions.Scan
@@ -205,7 +205,7 @@ assert(T.db.professions.target == 0 and f.toValue.text == "75")
 f.plus:Click()
 assert(T.db.professions.target == 0, "the cap is the top")
 
--- Guide: every rank, where the skill stands, the walkthrough and the link.
+-- Guide, with no written guide for the profession: every rank, where the skill stands and a worked-out walkthrough.
 Win.SetTab("guide")
 assert(f.tabs.guide.active and T.db.professions.tab == "guide")
 Lacks("SUGGESTIONS", "the plan rows are put away")
@@ -219,13 +219,112 @@ Has("Recipes you know that give skill-ups here")
 Has("Not learned yet")
 Has("skill-ups until 140")
 Has("Learn Artisan at a trainer once you reach 200 skill.")
+Lacks("SOURCE")
+
+-- A written guide for the profession: its steps under each rank, trainers for the player's side, materials
+-- against what is held, recipes to buy, and where it came from. Steps already passed are left out.
+local waypoints = {}
+T.Waypoints = { db = {}, Command = function(_, text) waypoints[#waypoints + 1] = text end }
+function UnitFactionGroup() return "Horde" end
+T.Professions.Guides.Add("Engineering", {
+    url = "https://www.wow-professions.com/forever/engineering-leveling-guide",
+    notes = { "Pairs well with Mining.", "Carry a Blacksmith Hammer." },
+    materials = {
+        { from = 1, to = 50, items = { { id = 100, count = 2, name = "Rough Stone" } } },
+        { from = 1, to = 150, note = "Estimates.", items = { { id = 100, count = 56, name = "Rough Stone" }, { id = 102, count = 27, name = "Weak Flux", vendor = true } } },
+    },
+    recipes = {
+        { id = 16042, name = "Schematic: Thorium Widget", skill = 260, cost = "1g 20s", source = "Engineering suppliers",
+          npcs = { { name = "Sovik", zone = "Orgrimmar", map = 1454, x = 75.6, y = 25.2, faction = "Horde" }, { name = "Gearcutter Cogspinner", zone = "Ironforge", faction = "Alliance" } } },
+        { name = "Alliance Only Plans", faction = "Alliance" },
+    },
+    trainers = {
+        note = "No trainer in Thunder Bluff.",
+        start = {
+            Horde = { { zone = "Orgrimmar", npcs = { { name = "Thund", zone = "Orgrimmar", map = 1454, x = 75.9, y = 24.4 } } },
+                { zone = "Tirisfal Glades", note = "No trainer here.", npcs = { { name = "Graham Van Talen", zone = "Undercity" } } } },
+            Alliance = { { zone = "Ironforge", npcs = { { name = "Jemma Quikswitch", zone = "Ironforge" } } } },
+        },
+        ranks = { { rank = "Journeyman", note = "Needs level 10.", Horde = { { name = "Nogg", zone = "Orgrimmar", map = 1454, x = 76.1, y = 25.0 } }, Alliance = { { name = "Trixie Quikswitch" } } } },
+    },
+    steps = {
+        { from = 1, to = 35, make = { { spell = 3918, name = "Rough Blasting Powder", count = 56 } } },
+        { from = 35, to = 55, make = { { name = "Handful of Copper Bolts", count = 28 } } },
+        { from = 55, to = 75, title = "Bombs", note = "Do not craft these unattended.",
+          make = { { name = "Rough Copper Bomb", count = 28, mats = { { id = 101, count = 28, name = "Copper Bar" }, { count = 28, name = "Linen Cloth" } }, note = "Keep a few." },
+              { name = "Alliance Bomb", count = 1, faction = "Alliance" }, { name = "Crude Scope", alt = true } } },
+        { from = 75, to = 93, make = { { name = "Coarse Blasting Powder", count = 27 } }, npcs = { { name = "Supply Vendor", zone = "Orgrimmar" } } },
+        { from = 90, to = 120, title = "Alliance detour", faction = "Alliance", note = "Not for the Horde." },
+        { from = 125, to = 300, title = "Mining", gather = { "Iron Ore", "Gold Ore" },
+          zones = { Horde = { { zone = "Arathi Highlands", best = true, note = "Caves." } }, Alliance = { { zone = "Wetlands" } }, Both = { { zone = "Desolace" } } } },
+    },
+})
+Win.Refresh()
+Has("- Pairs well with Mining.")
+Lacks("Recipes you know that give skill-ups here", "the written steps stand in for the worked-out lists")
+Lacks("Rough Blasting Powder", "1 to 35 is behind a skill of 62")
+Lacks("35 to 55")
+local here = Find("55 to 75")
+assert(here and Find("you are here") and Find("you are here").parent == here.parent, "the step the skill is in is marked")
+local body = here.parent.text.text
+assert(body:find("^Bombs\n28 x Rough Copper Bomb  |cff8c95a328 Copper Bar, 28 Linen Cloth|r\n") and body:find("Keep a few.", 1, true)
+    and body:find("\nor Crude Scope\n", 1, true) and body:find("Do not craft these unattended.", 1, true), body)
+assert(not body:find("Alliance Bomb", 1, true), "the other side's recipe is left out")
+Has("75 to 93")
+Has("27 x Coarse Blasting Powder")
+Has("Supply Vendor")
+Lacks("Alliance detour")
+Has("Gather Iron Ore, Gold Ore")
+local zones = Find("Gather Iron Ore, Gold Ore").text
+assert(zones:find("Desolace", 1, true) and zones:find("|cffffd24cArathi Highlands|r  |cff8c95a3Caves.|r", 1, true) and not zones:find("Wetlands", 1, true), zones)
+-- The rank to learn next names who teaches it; a click points the waypoint arrow there.
+Has("Needs level 10.")
+local nogg = Find("Nogg").parent
+assert(nogg.npc.name == "Nogg" and nogg.way.shown)
+Lacks("Trixie Quikswitch")
+nogg.scripts.OnEnter(nogg)
+nogg.scripts.OnClick(nogg)
+assert(waypoints[1] == "#1454 76.1 25.0 Nogg", waypoints[1])
+Has("WHERE TO LEARN IT")
+Has("No trainer in Thunder Bluff.")
+Has("Thund")
+Has("No trainer here.")
+local graham = Find("Graham Van Talen").parent
+assert(not graham.way.shown, "no position, no waypoint")
+graham.scripts.OnClick(graham)
+assert(#waypoints == 1)
+Lacks("Jemma Quikswitch")
+T.Waypoints.db = nil
+nogg.scripts.OnClick(nogg)
+assert(#waypoints == 1 and printed[#printed]:find("Nogg is at 76.1, 25.0 in Orgrimmar", 1, true), "without the Waypoints module the place is said")
+T.Waypoints.db = {}
+Has("MATERIALS")
+Lacks("1 to 50", "a list for a range already passed is left out")
+Has("1 to 150")
+Has("Weak Flux")
+Has("vendor")
+Has("3 / 56", "held against the guide's amount")
+Has("RECIPES TO BUY OR FIND")
+Has("Schematic: Thorium Widget")
+Has("skill 260  ·  1g 20s  ·  Engineering suppliers")
+Has("Sovik")
+Lacks("Gearcutter Cogspinner")
+Lacks("Alliance Only Plans")
+Has("SOURCE")
+Has("come from the WoW Forever Engineering guide on WoW-Professions.com")
 local link
 for _, w in ipairs(widgets) do
     if w.kind == "EditBox" and Visible(w) then link = w end
 end
-assert(link and link.text == "https://www.wow-professions.com/forever/engineering-leveling-guide", "the written guide is linked")
+assert(link and link.text == "https://www.wow-professions.com/forever/engineering-leveling-guide", "the page it came from is linked")
 link.scripts.OnTextChanged(link, true)
 assert(link.text == "https://www.wow-professions.com/forever/engineering-leveling-guide", "typing in the box does not change the link")
+-- The side is not known: nothing is held back.
+UnitFactionGroup = nil
+Win.Refresh()
+Has("Trixie Quikswitch")
+Has("Alliance detour")
+function UnitFactionGroup() return "Horde" end
 
 -- Recipes: grouped, the unlearned ones with their source.
 Win.SetTab("recipes")
@@ -286,7 +385,6 @@ Win.SetTab("recipes")
 Has("Recipes not read yet")
 Win.SetTab("guide")
 Has("Tempus has not read recipes for this profession.")
-Has("ROUTE MAPS AND TRAINER LOCATIONS")
 
 -- Copy as text hands the saved profession's plan to the text window.
 mining = nil
@@ -329,6 +427,27 @@ T.Professions.Module.Command("min")
 assert(f.shown and T.db.professions.profession == "Mining")
 T.Professions.Module.Command("eng 70")
 assert(T.db.professions.profession == "Engineering" and T.db.professions.target == 70 and Win.model.plan.reached == 70)
+
+-- Every shipped guide paints for either side and none, at the start, in the middle and near the top.
+local shipped = { Alchemy = "Alchemy", Blacksmithing = "Blacksmithing", Enchanting = "Enchanting", Engineering = "Engineering",
+    Leatherworking = "Leatherworking", Tailoring = "Tailoring", Mining = "Mining", Herbalism = "Herbalism", Skinning = "Skinning",
+    ["First Aid"] = "FirstAid", Cooking = "Cooking", Fishing = "Fishing" }
+function GetProfessions() return 1 end
+T.db.professions.tab = "guide"
+for name, file in pairs(shipped) do
+    assert(loadfile("Modules/Professions/Guides/" .. file .. ".lua"))("Tempus", T)
+    profs[1][1] = name
+    for _, side in ipairs({ "Horde", "Alliance", false }) do
+        UnitFactionGroup = side and function() return side end or nil
+        for _, at in ipairs({ { 1, 75 }, { 140, 150 }, { 299, 300 } }) do
+            profs[1][3], profs[1][4] = at[1], at[2]
+            Win.Select(name)
+            assert(Win.model.name == name)
+            assert(Find("SOURCE") and Find(("come from the WoW Forever %s guide"):format(name)), name .. " paints to the end")
+            assert(at[1] > 1 or Find("you are here"), name .. " has a step for a skill of 1")
+        end
+    end
+end
 
 assert(Win.Coins(12345) == "1|cffffd100g|r 23|cffc7c7cfs|r" and Win.Coins(250) == "2|cffc7c7cfs|r 50|cffeda55fc|r" and Win.Coins(7):find("^7"))
 print("PASS: professions window")

@@ -7,23 +7,6 @@ T.Professions.Module = PM
 
 local Planner, Scan = T.Professions.Planner, T.Professions.Scan
 
--- Written guides by the WoW-Professions.com author: linked, never copied.
-PM.GUIDES = {
-    ["Alchemy"] = "alchemy-leveling-guide", ["Blacksmithing"] = "blacksmithing-leveling-guide",
-    ["Enchanting"] = "enchanting-leveling-guide", ["Engineering"] = "engineering-leveling-guide",
-    ["Leatherworking"] = "leatherworking-leveling-guide", ["Tailoring"] = "tailoring-leveling-guide",
-    ["Mining"] = "mining-leveling-guide", ["Herbalism"] = "herbalism-leveling-guide",
-    ["Skinning"] = "skinning-leveling-guide", ["First Aid"] = "first-aid-leveling-guide",
-    ["Cooking"] = "cooking-leveling-guide", ["Fishing"] = "fishing-leveling-guide",
-}
-PM.GUIDE_BASE = "https://www.wow-professions.com/forever/"
-
--- The written guide for a profession, or nil when there is none.
-function PM.GuideURL(name)
-    local page = PM.GUIDES[name]
-    return page and (PM.GUIDE_BASE .. page) or nil
-end
-
 local function Money(copper)
     if not (type(copper) == "number") then return "?" end
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100

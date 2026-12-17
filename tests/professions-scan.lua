@@ -159,7 +159,6 @@ PM.ShowPlan("First Aid", 60)
 assert(shown and shown.title == "First Aid leveling plan" and shown.text:find("First Aid: skill 42 to 60", 1, true), shown and shown.text)
 PM.Changed()
 assert(windowCalls[#windowCalls][1] == "queue", "a change redraws the open window")
-assert(PM.GuideURL("Herbalism") == "https://www.wow-professions.com/forever/herbalism-leveling-guide" and PM.GuideURL("Juggling") == nil)
 
 -- The trainer reminder: from the skill levels alone, once per profession and rank per session.
 live = { { "First Aid", nil, 60, 75 } }

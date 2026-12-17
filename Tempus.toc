@@ -79,6 +79,23 @@ Modules\CombatPulse\State.lua
 Modules\CombatPulse\CombatPulse.lua
 Modules\CombatPulse\Pages.lua
 
+Modules\Professions\Planner.lua
+Modules\Professions\Scan.lua
+Modules\Professions\Guides.lua
+Modules\Professions\Guides\Alchemy.lua
+Modules\Professions\Guides\Blacksmithing.lua
+Modules\Professions\Guides\Enchanting.lua
+Modules\Professions\Guides\Engineering.lua
+Modules\Professions\Guides\Leatherworking.lua
+Modules\Professions\Guides\Tailoring.lua
+Modules\Professions\Guides\Mining.lua
+Modules\Professions\Guides\Herbalism.lua
+Modules\Professions\Guides\Skinning.lua
+Modules\Professions\Guides\FirstAid.lua
+Modules\Professions\Guides\Cooking.lua
+Modules\Professions\Guides\Fishing.lua
+Modules\Professions\Window.lua
+Modules\Professions\Module.lua
 Modules\Market\Market.lua
 Modules\GearAdvisor\EquipRules.lua
 Modules\GearAdvisor\Weights.lua

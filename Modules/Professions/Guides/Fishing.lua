@@ -1,0 +1,133 @@
+local _, T = ...
+T.Professions.Guides.Add("Fishing", {
+    url = "https://www.wow-professions.com/forever/fishing-leveling-guide",
+    notes = {
+        "Fishing needs no materials: only a Fishing Pole and a few lures.",
+        "Apprentice Fishing has no level requirement.",
+        "City guards can mark the Fishing trainer on your map.",
+        "Every starting zone trainer stands next to water.",
+        "Fishing supply vendors stand next to the trainer in every capital city.",
+        "The fish you catch can level Cooking at the same time.",
+    },
+    materials = {
+        { from = 1, to = 300, note = "Sold by Fishing Supply and Trade Supply vendors. Also buy lures: Shiny Baubles for 1-75, Nightcrawlers for 75-150, Bright Baubles from 150.",
+          items = { { id = 6256, count = 1, name = "Fishing Pole", vendor = true } } },
+    },
+    recipes = {
+        { id = 16083, name = "Expert Fishing - The Bass and You", skill = 125, cost = "1g", source = "Old Man Heming in Booty Bay, or the Auction House",
+          npcs = { { name = "Old Man Heming", zone = "Stranglethorn Vale", map = 1434, x = 27.5, y = 77.1, note = "Bottom level in the middle of Booty Bay, near the fishing sign." } },
+          note = "Teaches Expert Fishing. Needs level 20 and Fishing 125." },
+    },
+    trainers = {
+        note = "Every capital city and every starting zone has a Fishing trainer.",
+        start = {
+            Horde = {
+                { zone = "Orgrimmar", npcs = { { name = "Lumak", zone = "Orgrimmar", map = 1454, x = 69.8, y = 29.2 } } },
+                { zone = "Undercity", npcs = { { name = "Armand Cromwell", zone = "Undercity", map = 1458, x = 80.7, y = 31.4 } } },
+                { zone = "Thunder Bluff", npcs = { { name = "Kah Mistrunner", zone = "Thunder Bluff", map = 1456, x = 56.1, y = 46.9 } } },
+                { zone = "Durotar", npcs = { { name = "Lau'Tiki", zone = "Durotar", map = 1411, x = 53.3, y = 81.6, note = "On the coast at Sen'jin Village." } } },
+                { zone = "Mulgore", npcs = { { name = "Uthan Stillwater", zone = "Mulgore", map = 1412, x = 44.2, y = 63.8, note = "At Stonebull Lake, next to Bloodhoof Village." } } },
+                { zone = "Tirisfal Glades", npcs = { { name = "Clyde Kellen", zone = "Tirisfal Glades", map = 1420, x = 67.2, y = 51, note = "At Brightwater Lake, east of Brill." } } },
+            },
+            Alliance = {
+                { zone = "Stormwind City", npcs = { { name = "Arnold Leland", zone = "Stormwind City", map = 1453, x = 55, y = 69.6 } } },
+                { zone = "Ironforge", npcs = { { name = "Grimnur Stonebrand", zone = "Ironforge", map = 1455, x = 48.1, y = 6.5 } } },
+                { zone = "Darnassus", npcs = { { name = "Astaia", zone = "Darnassus", map = 1457, x = 47.8, y = 56.7 } } },
+                { zone = "Elwynn Forest", npcs = { { name = "Lee Brown", zone = "Elwynn Forest", map = 1429, x = 47.6, y = 62.3, note = "At Crystal Lake, east of Goldshire." } } },
+                { zone = "Dun Morogh", npcs = { { name = "Paxton Ganter", zone = "Dun Morogh", map = 1426, x = 35.5, y = 40.2, note = "At Iceflow Lake, on the way to Gnomeregan." } } },
+                { zone = "Teldrassil", npcs = { { name = "Androl Oakhand", zone = "Teldrassil", map = 1438, x = 55.9, y = 93.5, note = "In Rut'theran Village, on the shore next to the dock." } } },
+            },
+            Both = {
+                { zone = "Zephras Isle", npcs = {
+                    { name = "Baelann Swiftcurrent", zone = "Zephras Isle", map = 2521, x = 63.2, y = 75.7, note = "In Valanaar." },
+                    { name = "Fenn Fairweather", zone = "Zephras Isle", map = 2521, x = 45, y = 48.4, note = "In Shen'dar Village." },
+                } },
+            },
+        },
+        ranks = {
+            { rank = "Journeyman", note = "Needs Fishing 50 and level 10; costs 5 silver. Every Fishing trainer teaches it, up to skill 150.",
+              Horde = {
+                  { name = "Lumak", zone = "Orgrimmar", map = 1454, x = 69.8, y = 29.2 },
+                  { name = "Armand Cromwell", zone = "Undercity", map = 1458, x = 80.7, y = 31.4 },
+                  { name = "Kah Mistrunner", zone = "Thunder Bluff", map = 1456, x = 56.1, y = 46.9 },
+              },
+              Alliance = {
+                  { name = "Arnold Leland", zone = "Stormwind City", map = 1453, x = 55, y = 69.6 },
+                  { name = "Grimnur Stonebrand", zone = "Ironforge", map = 1455, x = 48.1, y = 6.5 },
+                  { name = "Astaia", zone = "Darnassus", map = 1457, x = 47.8, y = 56.7 },
+              } },
+            { rank = "Expert", note = "Needs Fishing 125 and level 20. No trainer teaches it: buy the book Expert Fishing - The Bass and You for 1 gold in Booty Bay, or on the Auction House.",
+              Both = { { name = "Old Man Heming", zone = "Stranglethorn Vale", map = 1434, x = 27.5, y = 77.1, note = "Bottom level in the middle of Booty Bay, near the fishing sign." } } },
+            { rank = "Artisan", note = "Needs Fishing 225 and level 35. Complete the quest Nat Pagle, Angler Extreme.",
+              Both = { { name = "Nat Pagle", zone = "Dustwallow Marsh", map = 1445, x = 58.5, y = 59.9, note = "At Tidefury Cove." } } },
+        },
+    },
+    steps = {
+        { from = 1, to = 75, title = "Starting zones", gather = { "Any fish" },
+          zones = {
+              Horde = { { zone = "Durotar" }, { zone = "Mulgore" }, { zone = "Tirisfal Glades" } },
+              Alliance = { { zone = "Dun Morogh" }, { zone = "Elwynn Forest" }, { zone = "Teldrassil" } },
+              Both = { { zone = "Zephras Isle" } },
+          },
+          npcs = {
+              { name = "Zansoa", zone = "Durotar", map = 1411, x = 56.1, y = 73.4, faction = "Horde", note = "Vendor in Sen'jin Village." },
+              { name = "Wunna Darkmane", zone = "Mulgore", map = 1412, x = 45.5, y = 61.8, faction = "Horde", note = "Vendor in Bloodhoof Village." },
+              { name = "Martine Tramblay", zone = "Tirisfal Glades", map = 1420, x = 65.8, y = 59.7, faction = "Horde", note = "Vendor at the Death's Watch Waystation, southeast of Brill." },
+              { name = "Shankys", zone = "Orgrimmar", map = 1454, x = 69.8, y = 29.7, faction = "Horde", note = "Vendor next to the Fishing trainer." },
+              { name = "Lizbeth Cromwell", zone = "Undercity", map = 1458, x = 81.2, y = 30.5, faction = "Horde", note = "Vendor next to the Fishing trainer." },
+              { name = "Sewa Mistrunner", zone = "Thunder Bluff", map = 1456, x = 56.1, y = 46.9, faction = "Horde", note = "Vendor next to the Fishing trainer." },
+              { name = "Wik'Tar", zone = "Ashenvale", map = 1440, x = 11.7, y = 34.1, faction = "Horde", note = "Vendor in Zoram'gar Outpost." },
+              { name = "Katoom the Angler", zone = "The Hinterlands", map = 1425, x = 80.4, y = 81.5, faction = "Horde", note = "Fishing trainer and vendor in Revantusk Village." },
+              { name = "Tharynn Bouden", zone = "Elwynn Forest", map = 1429, x = 41.9, y = 67.1, faction = "Alliance", note = "Vendor in Goldshire." },
+              { name = "Gretta Ganter", zone = "Dun Morogh", map = 1426, x = 31.6, y = 44.7, faction = "Alliance", note = "Vendor at Iceflow Lake." },
+              { name = "Nessa Shadowsong", zone = "Teldrassil", map = 1438, x = 56.3, y = 92.4, faction = "Alliance", note = "Vendor in Rut'theran Village." },
+              { name = "Catherine Leland", zone = "Stormwind City", map = 1453, x = 55, y = 69.6, faction = "Alliance", note = "Vendor next to the Fishing trainer." },
+              { name = "Tansy Puddlefizz", zone = "Ironforge", map = 1455, x = 47.9, y = 5.6, faction = "Alliance", note = "Vendor next to the Fishing trainer." },
+              { name = "Voloren", zone = "Darnassus", map = 1457, x = 47, y = 56.6, faction = "Alliance", note = "Vendor next to the Fishing trainer." },
+              { name = "Khara Deepwater", zone = "Loch Modan", map = 1432, x = 39.5, y = 39.3, faction = "Alliance", note = "Vendor at the Loch." },
+              { name = "Stuart Fleming", zone = "Wetlands", map = 1437, x = 8.1, y = 58.2, faction = "Alliance", note = "Vendor in Menethil Harbor." },
+              { name = "Vernon Hale", zone = "Redridge Mountains", map = 1433, x = 22.3, y = 47.8, faction = "Alliance", note = "Vendor at Lake Everstill." },
+              { name = "Lindea Rabonne", zone = "Hillsbrad Foothills", map = 1424, x = 50.1, y = 62.7, faction = "Alliance", note = "Vendor in Southshore." },
+              { name = "Baelann Swiftcurrent", zone = "Zephras Isle", map = 2521, x = 63.2, y = 75.7, note = "Trainer and vendor in Valanaar." },
+              { name = "Belandiel Farflight", zone = "Zephras Isle", map = 2521, x = 44.8, y = 45.1, note = "Vendor in Shen'dar Village." },
+          },
+          note = "Buy a Fishing Pole and a few Shiny Baubles, equip the pole and apply the lure. Fish any lake, pond or river in a starting zone, not a capital city." },
+        { from = 75, to = 150, title = "Capital cities", gather = { "Any fish" },
+          zones = {
+              Horde = { { zone = "Orgrimmar", best = true }, { zone = "Undercity", best = true }, { zone = "Thunder Bluff", best = true } },
+              Alliance = { { zone = "Stormwind City", best = true }, { zone = "Darnassus", best = true }, { zone = "Ironforge" } },
+              Both = { { zone = "The Barrens" }, { zone = "Darkshore" }, { zone = "Loch Modan" }, { zone = "Silverpine Forest" }, { zone = "Westfall" } },
+          },
+          note = "Learn Journeyman Fishing from your trainer first (Fishing 50, level 10). Buy Nightcrawlers from a Fishing Supply vendor if the fish keep getting away." },
+        { from = 150, to = 225, title = "Dustwallow Marsh", gather = { "Any fish" },
+          zones = {
+              Both = {
+                  { zone = "Dustwallow Marsh", best = true, note = "The Artisan Fishing quest starts here." },
+                  { zone = "Alterac Mountains" }, { zone = "Arathi Highlands" }, { zone = "Desolace" },
+                  { zone = "Stranglethorn Vale" }, { zone = "Swamp of Sorrows" }, { zone = "Thousand Needles" },
+              },
+          },
+          npcs = { { name = "Old Man Heming", zone = "Stranglethorn Vale", map = 1434, x = 27.5, y = 77.1, note = "Bottom level in the middle of Booty Bay, near the fishing sign." } },
+          note = "Buy the Expert Fishing book (Fishing 125, level 20) and a stack of Bright Baubles from Old Man Heming in Booty Bay. Fish with Bright Baubles applied." },
+        { from = 225, to = 300, title = "Artisan quest: Nat Pagle, Angler Extreme",
+          gather = { "Savage Coast Blue Sailfin", "Misty Reed Mahi Mahi", "Sar'theris Striker", "Feralas Ahi" },
+          zones = {
+              Both = {
+                  { zone = "Stranglethorn Vale", note = "Savage Coast Blue Sailfin: anywhere on the west coast. Move if you only get Mithril Head Trout and Bristle Whisker Catfish, as near Grom'gol." },
+                  { zone = "Swamp of Sorrows", note = "Misty Reed Mahi Mahi: Misty Reed Strand on the east coast. The small islands just offshore keep you away from the murlocs." },
+                  { zone = "Desolace", note = "Sar'theris Striker: the coast at Shadowprey Village, or by the tower on the north coast for Alliance. Move if you only get trout and catfish." },
+                  { zone = "Feralas", note = "Feralas Ahi: Verdantis River, just west of the bridge on the main road. Use Bright Baubles or most fish get away." },
+              },
+          },
+          npcs = { { name = "Nat Pagle", zone = "Dustwallow Marsh", map = 1445, x = 58.5, y = 59.9, note = "Quest giver at Tidefury Cove." } },
+          note = "Needs level 35 and Fishing 225. Catch one quest fish in each of the four zones and return to Nat Pagle to train past 225." },
+        { from = 225, to = 300, title = "High-level zones", gather = { "Any fish" },
+          zones = {
+              Both = {
+                  { zone = "Felwood" }, { zone = "Feralas" }, { zone = "The Hinterlands" },
+                  { zone = "Tanaris" }, { zone = "Un'Goro Crater" }, { zone = "Western Plaguelands" },
+              },
+          },
+          note = "Finish the Artisan quest first. Keep Bright Baubles on your pole in these zones or the fish get away." },
+    },
+})

@@ -518,6 +518,7 @@ T.pageSections = {
     { key = "groupframes", label = "Party & Raid" },
     { key = "actionbars", label = "Action Bars" },
     { key = "bags", label = "Bags" },
+    { key = "professions", label = "Professions" },
     { key = "minimap", label = "Minimap & Info Bar" },
     { key = "chat", label = "Chat" },
     { key = "skins", label = "Skins" },
@@ -789,6 +790,7 @@ local HELP = {
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
     { "gear", "open Gear Advisor, the best gear deals from your last auction scan (works anywhere; also /tempus upgrades)" },
     { "judge [party|raid|guild] <item>", "score an item for your build, or ask your group how much it helps each member" },
+    { "prof [profession] [skill]", "the Professions window: a leveling plan, guide, recipes and shopping list for each profession" },
     { "swing", "repeat the last fight's swing summary" },
     { "copychat", "open the chat log to read and copy chat (also: selectchat)" },
     { "log", "list warnings and errors from this session" },
@@ -861,6 +863,13 @@ SlashCmdList.TEMPUS = function(msg)
         if T.GearAdvisor and T.GearAdvisor.Module and T:ModuleEnabled("gearjudge") then
             T.GearAdvisor.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
         else T:Print("turn on the Gear scores module to use /tempus judge.") end
+    elseif msg == "planprobe" then
+        if T.Professions and T.Professions.Scan then for _, line in ipairs(T.Professions.Scan.Probe()) do T:Print("%s", line) end
+        else T:Print("the Professions module is not loaded.") end
+    elseif msg == "prof" or msg == "professions" or msg == "plan" then
+        if T.Professions and T.Professions.Module and T:ModuleEnabled("professions") then
+            T.Professions.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
+        else T:Print("turn on the Professions module to use /tempus prof.") end
     elseif msg == "gear" or msg == "upgrades" or msg == "deals" then
         if T.Market and T.Market.ToggleUpgrades and T:ModuleEnabled("market") then T.Market:ToggleUpgrades()
         else T:Print("turn on the Auction values module to use Gear Advisor.") end

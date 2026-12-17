@@ -121,6 +121,21 @@ local function Layout(report)
     win.status:SetPoint("RIGHT", win, "RIGHT", -16, 0)
 end
 
+-- A read-only window for copyable text (a leveling plan, a list of links): title, a hint line, and the text.
+function T:ShowText(title, hint, text)
+    if not win then Create() end
+    Layout(false)
+    win.mode = "text"
+    win.status:SetText("")
+    win.whisper:Hide(); win.mail:Hide(); win.action:Hide(); win.nameLabel:Hide(); win.name:Hide()
+    win.title:SetText(title or "")
+    win.hint:SetText(hint or "")
+    win.edit:SetText(text or "")
+    win:Show()
+    win.edit:SetFocus()
+    win.edit:HighlightText(0, 0)
+end
+
 function T:ShowShare(mode)
     if not win then Create() end
     Layout(mode == "gearreport")

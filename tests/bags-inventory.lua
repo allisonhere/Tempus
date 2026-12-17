@@ -93,6 +93,37 @@ do
     local quest = I.Project(snap, "CATEGORIES", "", false, { customItems = { [4] = "Fishing" } })
     assert(quest.sections[1].keys[1] == "CARRIED:1:1", "custom item moves out of its built-in category")
 
+    local tail = I.Project(snap, "CATEGORIES", "", false, { customItems = {
+        [1] = "WTD", [2] = "Gathering", [3] = "reagent", [4] = "Ammo", [6] = "Fishing" } })
+    local tailOrder = {}
+    for _, section in ipairs(tail.sections) do tailOrder[#tailOrder + 1] = section.key end
+    assert(table.concat(tailOrder, ",") == "CUSTOM:Fishing,RECIPE,JUNK,CUSTOM:Ammo,CUSTOM:reagent,CUSTOM:Gathering,CUSTOM:WTD",
+        "ammo, reagent, gathering and wtd sort last, in that order, after built-ins")
+
+    local gridTail = I.Project(snap, "GRID", "", true, { customItems = { [1] = "WTD", [2] = "Ammo", [4] = "ammo", [6] = "Fishing" } })
+    assert(#gridTail.sections == 2 and gridTail.sections[2].gapBefore, "grid: trailing items form their own block")
+    assert(Keys(gridTail, 1) == "CARRIED:0:3,CARRIED:1:2,CARRIED:1:3,CARRIED:1:4", "grid: others keep slot order")
+    assert(Keys(gridTail, 2) == "CARRIED:0:2,CARRIED:1:1,CARRIED:0:1",
+        "grid: ammo, reagent, gathering and wtd items go to the bottom block in that order")
+    assert(#I.Project(snap, "GRID", "", true).sections == 1, "grid: no trailing block without those categories")
+
+    -- Real ammo (item class 6) goes to the bottom without any custom category, junk stays put.
+    local ammoItems = {
+        ["CARRIED:0:1"] = { itemID = 11, name = "Arrows", classID = 6, quality = 1 },
+        ["CARRIED:0:2"] = { itemID = 12, name = "Grey Thing", classID = 15, quality = 0 },
+        ["CARRIED:0:3"] = { itemID = 13, name = "Sword", classID = 2, quality = 3, itemLevel = 10 },
+    }
+    local ammoSnap = I.Snapshot("CARRIED", { more[1], more[2], more[3] }, function(l) return ammoItems[I.Key(l)] end)
+    local ammoGrid = I.Project(ammoSnap, "GRID", "", true)
+    assert(Keys(ammoGrid, 1) == "CARRIED:0:2,CARRIED:0:3" and Keys(ammoGrid, 2) == "CARRIED:0:1",
+        "grid: ammo leaves the main grid for the bottom block, junk stays")
+    local ammoCat = I.Project(ammoSnap, "CATEGORIES", "", true)
+    local ammoOrder = {}
+    for _, section in ipairs(ammoCat.sections) do ammoOrder[#ammoOrder + 1] = section.key end
+    assert(table.concat(ammoOrder, ",") == "EQUIPMENT,JUNK,AMMO", "sections: ammo sits last")
+    local owned = I.Project(ammoSnap, "GRID", "", true, { customItems = { [11] = "Fishing" } })
+    assert(#owned.sections == 1, "an ammo item you put in your own category is not forced down")
+
     local folded = I.Project(snap, "CATEGORIES", "", false, { collapsed = { EQUIPMENT = true } })
     local equipment
     for _, section in ipairs(folded.sections) do if section.key == "EQUIPMENT" then equipment = section end end

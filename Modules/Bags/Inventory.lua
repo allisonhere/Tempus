@@ -8,12 +8,12 @@ Bags.Inventory = I
 
 local CATEGORY_ORDER = {
     "QUEST", "EQUIPMENT", "CONSUMABLE", "TRADE_GOODS", "RECIPE",
-    "CONTAINER", "KEY", "JUNK", "MISCELLANEOUS", "EMPTY",
+    "CONTAINER", "KEY", "JUNK", "MISCELLANEOUS", "AMMO", "EMPTY",
 }
 I.categories = {
     QUEST = "Quest", EQUIPMENT = "Equipment", CONSUMABLE = "Consumables",
     TRADE_GOODS = "Trade Goods", RECIPE = "Recipes", CONTAINER = "Containers",
-    KEY = "Keys", JUNK = "Junk", MISCELLANEOUS = "Miscellaneous", EMPTY = "Empty",
+    KEY = "Keys", JUNK = "Junk", MISCELLANEOUS = "Miscellaneous", AMMO = "Ammo", EMPTY = "Empty",
 }
 
 function I.Key(location)
@@ -31,7 +31,8 @@ function I.Category(item)
     local class = item.classID
     if class == 2 or class == 4 or class == 11 then return "EQUIPMENT" end
     if class == 0 then return "CONSUMABLE" end
-    if class == 3 or class == 5 or class == 6 or class == 7 or class == 8 then return "TRADE_GOODS" end
+    if class == 6 then return "AMMO" end
+    if class == 3 or class == 5 or class == 7 or class == 8 then return "TRADE_GOODS" end
     if class == 9 then return "RECIPE" end
     if class == 1 then return "CONTAINER" end
     if class == 13 then return "KEY" end
@@ -91,7 +92,7 @@ I.filters = {
     { key = "ALL", label = "All" },
     { key = "GEAR", label = "Gear", categories = { EQUIPMENT = true } },
     { key = "CONSUMABLE", label = "Consumables", categories = { CONSUMABLE = true } },
-    { key = "TRADES", label = "Trades", categories = { TRADE_GOODS = true, RECIPE = true } },
+    { key = "TRADES", label = "Trades", categories = { TRADE_GOODS = true, RECIPE = true, AMMO = true } },
     { key = "QUEST", label = "Quest", categories = { QUEST = true } },
     { key = "JUNK", label = "Junk", categories = { JUNK = true } },
 }
@@ -118,6 +119,19 @@ I.Before = Before
 
 -- Custom categories: customItems maps itemID -> category name. They sort between Quest and the
 -- built-in categories, alphabetically, and only claim items the built-ins would not call quest or empty.
+-- The exceptions are the bulk-storage names in LAST_CUSTOM (matched without case): those sort in that
+-- order after Miscellaneous, just before Empty.
+local LAST_CUSTOM = { "ammo", "reagent", "gathering", "wtd" }
+local lastRank = {}
+for rank, name in ipairs(LAST_CUSTOM) do lastRank["custom:" .. name] = rank end
+local function CustomRank(key) return lastRank[key:lower()] end
+-- Rank of the item's place in the trailing block (real ammo counts as "ammo" unless you gave it
+-- another custom category), or nil.
+local function TailRank(item, customItems)
+    local custom = customItems and item.itemID and customItems[item.itemID]
+    if custom and item.category ~= "QUEST" then return CustomRank("custom:" .. custom) end
+    if item.category == "AMMO" then return 1 end
+end
 local function CategoryFor(item, customItems)
     local custom = customItems and item.itemID and customItems[item.itemID]
     if custom and item.category ~= "QUEST" then return "CUSTOM:" .. custom, custom end
@@ -148,8 +162,28 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
         items = occupied
         for _, item in ipairs(empty) do items[#items + 1] = item end
     end
+    local isTail
+    if mode == "GRID" then
+        -- Trailing custom categories form their own block under the grid, in LAST_CUSTOM order, with
+        -- the rest keeping their slot (or sorted) order.
+        local head, tail = {}, {}
+        for _, item in ipairs(items) do
+            local rank = TailRank(item, opts.customItems)
+            if rank then tail[#tail + 1] = { item = item, rank = rank, index = #tail } else head[#head + 1] = item end
+        end
+        if #tail > 0 then
+            table.sort(tail, function(a, b)
+                if a.rank ~= b.rank then return a.rank < b.rank end
+                return a.index < b.index
+            end)
+            isTail = {}
+            for _, entry in ipairs(tail) do head[#head + 1] = entry.item; isTail[entry.item] = true end
+            items = head
+        end
+    end
     for _, item in ipairs(items) do
         local key, label = "GRID", nil
+        if isTail and isTail[item] then key = "GRID_TAIL" end
         if mode == "CATEGORIES" then
             key, label = CategoryFor(item, opts.customItems)
             if key:find("^CUSTOM:") and not labels[key] then
@@ -163,10 +197,20 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
     end
     if mode == "CATEGORIES" then
         table.sort(customKeys)
+        local front, back = {}, {}
+        for _, key in ipairs(customKeys) do
+            if CustomRank(key) then back[#back + 1] = key else front[#front + 1] = key end
+        end
+        table.sort(back, function(a, b)
+            local ra, rb = CustomRank(a), CustomRank(b)
+            if ra ~= rb then return ra < rb end
+            return a < b
+        end)
         local order = {}
         for _, key in ipairs(CATEGORY_ORDER) do
+            if key == "EMPTY" then for _, custom in ipairs(back) do order[#order + 1] = custom end end
             order[#order + 1] = key
-            if key == "QUEST" then for _, custom in ipairs(customKeys) do order[#order + 1] = custom end end
+            if key == "QUEST" then for _, custom in ipairs(front) do order[#order + 1] = custom end end
         end
         for _, key in ipairs(order) do
             local keys = groups[key]
@@ -180,6 +224,9 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
         end
     else
         projection.sections[1] = { key = "GRID", count = #(groups.GRID or {}), keys = groups.GRID or {} }
+        if groups.GRID_TAIL then
+            projection.sections[2] = { key = "GRID_TAIL", count = #groups.GRID_TAIL, keys = groups.GRID_TAIL, gapBefore = true }
+        end
     end
     projection.emptyResult = projection.visibleCount == 0
     return projection

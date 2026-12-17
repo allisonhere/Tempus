@@ -5,6 +5,12 @@ local S = T.Style
 local DB = { slots = {} }
 T.DataBar = DB
 
+-- Blizzard windows opened from a click must not run tainted: with Tempus's taint on the stack, the
+-- unit-frame status bars that Show() makes the cursor enter then compare secret health values and error.
+local function Secure(fn, ...)
+    if fn then securecall(fn, ...) end
+end
+
 local function ToggleBags()
     if T.Bags and T.Bags.Toggle then T.Bags:Toggle("CARRIED")
     elseif ToggleAllBags then ToggleAllBags() end
@@ -102,7 +108,7 @@ Add("time", "Time", {
         tt:AddLine("Click: calendar / clock", 0.5, 0.8, 1)
     end,
     click = function()
-        if ToggleCalendar then pcall(ToggleCalendar) elseif TimeManager_Toggle then pcall(TimeManager_Toggle) end
+        Secure(ToggleCalendar or TimeManager_Toggle)
     end,
 })
 
@@ -170,7 +176,7 @@ Add("durability", "Durability", {
         tt:AddLine(" ")
         tt:AddLine("Click: character sheet", 0.5, 0.8, 1)
     end,
-    click = function() if ToggleCharacter then ToggleCharacter("PaperDollFrame") end end,
+    click = function() Secure(ToggleCharacter, "PaperDollFrame") end,
 })
 
 Add("bags", "Bag Space", {
@@ -226,7 +232,7 @@ Add("coords", "Coordinates", {
         if T.Num(x) and T.Num(y) and (x > 0 or y > 0) then return ("%.1f, %.1f"):format(x * 100, y * 100) end
         return "--, --"
     end,
-    click = function() if ToggleWorldMap then ToggleWorldMap() end end,
+    click = function() Secure(ToggleWorldMap) end,
 })
 
 -- Movement speed as a bonus over the base run speed of 7 yards a second: a 60% mount reads +60%.
@@ -303,7 +309,7 @@ Add("friends", "Friends", {
         local bn = BNGetNumFriends and select(2, BNGetNumFriends()) or 0
         return ("Friends |cff%s%d|r"):format(T.accentHex, (T.Num(n) and n or 0) + (T.Num(bn) and bn or 0))
     end,
-    click = function() if ToggleFriendsFrame then ToggleFriendsFrame(1) end end,
+    click = function() Secure(ToggleFriendsFrame, 1) end,
 })
 
 Add("guild", "Guild", {
@@ -313,7 +319,9 @@ Add("guild", "Guild", {
         local _, online = GetNumGuildMembers()
         return ("Guild |cff%s%d|r"):format(T.accentHex, T.Num(online) and online or 0)
     end,
-    click = function() if ToggleGuildFrame then ToggleGuildFrame() elseif ToggleFriendsFrame then ToggleFriendsFrame(3) end end,
+    click = function()
+        if ToggleGuildFrame then Secure(ToggleGuildFrame) else Secure(ToggleFriendsFrame, 3) end
+    end,
 })
 
 Add("zone", "Zone", {
@@ -322,7 +330,7 @@ Add("zone", "Zone", {
         local sub = GetSubZoneText and GetSubZoneText() or ""
         return sub ~= "" and sub or (GetZoneText and GetZoneText() or "")
     end,
-    click = function() if ToggleWorldMap then ToggleWorldMap() end end,
+    click = function() Secure(ToggleWorldMap) end,
 })
 
 function DB:TextList()

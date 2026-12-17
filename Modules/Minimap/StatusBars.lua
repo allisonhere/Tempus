@@ -101,7 +101,8 @@ local function CreateBar(key)
         GameTooltip:Hide()
     end)
     f:SetScript("OnClick", function(self)
-        if self.key == "rep" and ToggleCharacter then ToggleCharacter("ReputationFrame") end
+        -- securecall keeps Tempus's taint off the Blizzard window and the status bars it uncovers.
+        if self.key == "rep" and ToggleCharacter then securecall(ToggleCharacter, "ReputationFrame") end
     end)
     XB.bars[key] = f
     T.Movers:Register(f, {

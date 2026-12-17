@@ -1,6 +1,17 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.26.0", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffGear scores everywhere.|r A new Gear scores module (Convenience > Gear scores) adds a line to item tooltips showing how much the item would improve your whole character for the build Gear Advisor judges you as, for example |cff9fd6ff+4.2%|r in green or |cff9fd6ff-1.3%|r in red. It picks the slot the item would really take: the weaker ring or trinket, the off hand, or both hands for a two-hander, and a shield tank is never told a two-hander helps. Items you cannot wear show nothing, items you wear say so, and an item the game has not loaded yet fills in a moment later. If Sharpie's Gear Judge is installed, its percent is listed beneath as a second opinion. The percent also appears beside the item on group loot roll windows." },
+            { 0, "|cffffffffAsk your group.|r |cff9fd6ff/tempus judge raid <shift-click an item>|r (also |cff9fd6ffparty|r, |cff9fd6ffguild|r and |cff9fd6ffinstance|r) asks every group member running Tempus or Sharpie's Gear Judge how much the item would help them, and lists the answers by percent. Answering is on by default and can be switched off on the Gear scores page; only the item, the percent, the two scores, the slot and your build are sent. Raiders without either addon do not answer. |cff9fd6ff/tempus judge <item>|r scores an item for you in chat." },
+            { 0, "|cffffffffA gear score API for other addons.|r |cff9fd6ffTempusGearAdvisorAPI|r gives other addons the same scores: |cff9fd6ffScoreItem|r, |cff9fd6ffGetSpec|r, |cff9fd6ffIsReady|r, |cff9fd6ffRegisterCallback|r and |cff9fd6ffRequestScores|r, shaped like Sharpie's Gear Judge API." },
+        } },
+        { title = "Changed", items = {
+            { 0, "|cffffffffBag upgrade arrows follow your build.|r The arrow on a bag item now means the item would improve your character by Gear Advisor's stat weights, so a higher item level with worse stats for you no longer gets one. With no verdict (item not loaded, class with no weights) it still compares item levels." },
+            { 0, "|cffffffffGear Advisor judges by your whole character.|r The auction list and the detail pane now rank and show the percent each listing improves your character, using the same judge as the tooltips, so the numbers agree everywhere. Rings and trinkets are compared with the weaker one by score, not item level." },
+        } },
+    } },
     { version = "2.25.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffSmart strip slots for warriors and bears, and a rage bar.|r The Resource ticker now shows your rage as a plain red gauge (it does not tick) for warriors and druids in bear form, with a new Rage option on the Resource ticker page. With your own spell list empty, a warrior's strip shows Mortal Strike, Bloodthirst or Heroic Strike, plus a second slot that becomes Execute or Overpower while the game says you can cast them and Heroic Strike otherwise. A bear's strip shows Mangle (or Maul) and Swipe. Spells you have not learned are skipped." },

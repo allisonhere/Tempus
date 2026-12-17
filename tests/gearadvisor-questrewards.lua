@@ -110,7 +110,7 @@ QR.OnEvent("QUEST_FINISHED")
 links, scores = { "a", "b", "never" }, { a = { upgradePct = 1 }, b = { upgradePct = 2 } }
 QR.OnEvent("QUEST_COMPLETE")
 calls = 0
-for _ = 1, 10 do QR.OnEvent("GET_ITEM_INFO_RECEIVED") end
+for _ = 1, QR.MAX_RETRIES + 10 do QR.OnEvent("GET_ITEM_INFO_RECEIVED") end
 assert(calls == QR.MAX_RETRIES * 3, "retries are bounded, got " .. calls)
 assert(Text(2) == "Best " .. J.PercentText(2), "the known rewards stay marked")
 QR.OnEvent("QUEST_FINISHED")

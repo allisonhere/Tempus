@@ -6,10 +6,12 @@ local Sc = { reminded = {} }
 T.Professions.Scan = Sc
 
 local function Num(v) return type(v) == "number" and v == v and not (T.issecret and T.issecret(v)) end
+local function Results(ok, ...)
+    if ok then return ... end
+end
 local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
-    local ok, a, b, c, d = pcall(fn, ...)
-    if ok then return a, b, c, d end
+    return Results(pcall(fn, ...))
 end
 
 -- Saved data -----------------------------------------------------------------------------------------------
@@ -34,18 +36,28 @@ end
 
 -- Live skill ------------------------------------------------------------------------------------------------
 
--- { [profession name] = { skill, max } } for the professions the character has, from the game's own list.
-function Sc.Skills()
+-- The professions the character has, in the game's order, as { name, icon, skill, max, line } (line is the
+-- skill line, which opens the profession's window).
+function Sc.Professions()
     local out = {}
     if type(GetProfessions) ~= "function" then return out end
-    local list = { pcall(GetProfessions) }       -- ok, prof1, prof2, archaeology, fishing, cooking
-    for i = 2, 6 do
+    local list = { pcall(GetProfessions) }       -- ok, then one index per profession the character has
+    for i = 2, 8 do
         local index = list[i]
         if Num(index) then
-            local name, _, skill, max = Call(GetProfessionInfo, index)
-            if type(name) == "string" and Num(skill) then out[name] = { skill = skill, max = Num(max) and max or nil } end
+            local name, icon, skill, max, _, _, line = Call(GetProfessionInfo, index)
+            if type(name) == "string" and Num(skill) then
+                out[#out + 1] = { name = name, icon = icon, skill = skill, max = Num(max) and max or nil, line = Num(line) and line or nil }
+            end
         end
     end
+    return out
+end
+
+-- The same, by profession name.
+function Sc.Skills()
+    local out = {}
+    for _, entry in ipairs(Sc.Professions()) do out[entry.name] = entry end
     return out
 end
 
@@ -67,6 +79,15 @@ local function Reagents(recipeID)
     local output
     if Num(schematic.outputItemID) then output = { id = schematic.outputItemID, qty = Num(schematic.quantityMin) and schematic.quantityMin or 1 } end
     return reagents, output
+end
+
+-- Where a recipe that is not learned comes from, in the game's words with the color codes taken out.
+local function Source(recipeID)
+    local text = Call(C_TradeSkillUI.GetRecipeSourceText, recipeID)
+    if type(text) ~= "string" then return nil end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", ""):gsub("|n", " "):gsub("%s+", " "):match("^%s*(.-)%s*$")
+    if text == "" then return nil end
+    return text
 end
 
 -- The live skill entry for a profession name from the recipe list: exact, else one name inside the other
@@ -110,11 +131,14 @@ function Sc.Read()
     local recipes = {}
     for _, id in ipairs(ids) do
         local ri = Call(TS.GetRecipeInfo, id)
-        if type(ri) == "table" and ri.learned and not (ri.isRecraft or ri.isDummyRecipe or ri.isGatheringRecipe or ri.isSalvageRecipe)
+        if type(ri) == "table" and not (ri.isRecraft or ri.isDummyRecipe or ri.isGatheringRecipe or ri.isSalvageRecipe)
             and Num(ri.relativeDifficulty) and Num(ri.maxTrivialLevel) then
             local reagents, output = Reagents(id)
-            recipes[#recipes + 1] = { id = id, name = ri.name, icon = ri.icon, link = ri.hyperlink,
+            local recipe = { id = id, name = ri.name, icon = ri.icon, link = ri.hyperlink,
                 difficulty = ri.relativeDifficulty, gray = ri.maxTrivialLevel, skill = skill, reagents = reagents, output = output }
+            -- Recipes not learned yet are kept for the guide and the recipe book; the plan never uses them.
+            if not ri.learned then recipe.learned, recipe.source = false, Source(id) end
+            recipes[#recipes + 1] = recipe
         end
     end
     if #recipes == 0 then return nil end
@@ -171,20 +195,76 @@ function Sc.ItemName(id)
     return "item " .. id
 end
 
--- The plan for a scanned profession, using live skill when the game gives it. `to` 0 or nil means the cap.
-function Sc.MakePlan(name, to)
-    local store = Sc.Store() or {}
-    local data = store[name]
-    if not data then
-        Sc.ScanNow()
-        data = store[name]
-    end
-    if not data then return nil, "Open the " .. name .. " window once so Tempus can read your recipes." end
+function Sc.ItemLink(id)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local _, link = Call(getInfo, Link(id))
+    if type(link) == "string" then return link end
+end
+
+-- A chat link for a recipe: the game's recipe link, else the item it makes.
+function Sc.RecipeLink(recipe)
+    local link = Call(C_TradeSkillUI and C_TradeSkillUI.GetRecipeLink, recipe.id)
+    if type(link) == "string" and link ~= "" then return link end
+    return recipe.output and Sc.ItemLink(recipe.output.id)
+end
+
+function Sc.ItemIcon(id)
+    local icon = Call((C_Item and C_Item.GetItemIconByID) or GetItemIcon, id)
+    return icon or 134400
+end
+
+-- How many of an item the character holds, bank included.
+function Sc.Have(id)
+    local n = Call((C_Item and C_Item.GetItemCount) or GetItemCount, id, true)
+    return Num(n) and n or 0
+end
+
+-- Everything known about one profession: live skill when the game gives it, saved recipes when it was read.
+-- { name, icon, line, skill, max, data, recipes, priceOf, resaleOf }, or nil for a profession neither
+-- listed by the game nor read. Prices are looked up once per view.
+function Sc.View(name)
+    local data = (Sc.Store() or {})[name]
     local live = Sc.Skills()[name]
-    local view = { skill = live and live.skill or data.skill, max = live and live.max or data.max, recipes = data.recipes }
-    local P = T.Professions.Planner
-    local plan = P.Plan(view, view.skill, to, { priceOf = function(id) return (Sc.Price(id)) end, resaleOf = Sc.Resale })
-    return plan, nil, view
+    if not (data or live) then return nil end
+    local prices, resales = {}, {}
+    return { name = name, icon = live and live.icon, line = live and live.line, data = data, recipes = data and data.recipes,
+        skill = live and live.skill or data.skill, max = live and live.max or data.max,
+        priceOf = function(id)
+            local price = prices[id]
+            if price == nil then price = Sc.Price(id) or false; prices[id] = price end
+            return price or nil
+        end,
+        resaleOf = function(id)
+            local price = resales[id]
+            if price == nil then price = Sc.Resale(id); resales[id] = price end
+            return price
+        end }
+end
+
+-- The plan for a view, or nil when the profession's recipes were never read. `to` 0 or nil means the cap.
+function Sc.PlanFor(view, to)
+    if not view.recipes then return nil end
+    return T.Professions.Planner.Plan(view, view.skill, to, { priceOf = view.priceOf, resaleOf = view.resaleOf })
+end
+
+-- The plan for a profession by name, reading the game's list first when nothing is saved for it.
+function Sc.MakePlan(name, to)
+    if not (Sc.Store() or {})[name] then Sc.ScanNow() end
+    local view = Sc.View(name)
+    if not (view and view.recipes) then return nil, "Open the " .. name .. " window once so Tempus can read your recipes." end
+    return Sc.PlanFor(view, to), nil, view
+end
+
+-- Open the game's own window for a profession (which also makes the game list its recipes), at one recipe
+-- when given. Never in combat. Returns whether the game took the call.
+function Sc.Open(name, recipeID)
+    if InCombatLockdown and InCombatLockdown() then return false end
+    local TS = C_TradeSkillUI
+    if not TS then return false end
+    if recipeID and TS.OpenRecipe then return (pcall(TS.OpenRecipe, recipeID)) end
+    local entry = Sc.Skills()[name]
+    if not (entry and entry.line and TS.OpenTradeSkill) then return false end
+    return (pcall(TS.OpenTradeSkill, entry.line))
 end
 
 -- Events ----------------------------------------------------------------------------------------------------

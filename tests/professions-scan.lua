@@ -1,5 +1,5 @@
 -- Professions: reading a profession window, saved data, prices, the plan from saved data, the command.
-local printed, shown = {}, nil
+local printed, shown, opened = {}, nil, nil
 local pages, modules = {}, {}
 local T = {
     Num = function(v) return type(v) == "number" end,
@@ -22,6 +22,7 @@ local recipes = {
     [10] = { name = "Linen Bandage", learned = true, relativeDifficulty = 0, maxTrivialLevel = 60, icon = 1, hyperlink = "|Hspell:10|h[Linen Bandage]|h" },
     [11] = { name = "Silk Bandage", learned = true, relativeDifficulty = 1, maxTrivialLevel = 90 },
     [12] = { name = "Not Learned", learned = false, relativeDifficulty = 0, maxTrivialLevel = 100 },
+    [14] = { name = "Old Not Learned", learned = false, relativeDifficulty = 3, maxTrivialLevel = 30 },
     [13] = { name = "Find Herbs", learned = true, relativeDifficulty = 0, maxTrivialLevel = 100, isGatheringRecipe = true },
 }
 local schematics = {
@@ -33,13 +34,19 @@ local open = { professionName = "First Aid", skillLevel = 40, maxSkillLevel = 75
 C_TradeSkillUI = {
     GetBaseProfessionInfo = function() return open end,
     GetAllRecipeIDs = function() return { 10, 11, 12, 13 } end,
+    GetRecipeSourceText = function(id) return id == 12 and "|cffffd100Trainer:|r Nurse|nStormwind" or "" end,
+    GetRecipeLink = function(id) return id == 10 and "|Hrecipe:10|h[Linen Bandage]|h" or nil end,
+    OpenTradeSkill = function(line) opened = { line = line } end,
+    OpenRecipe = function(id) opened = { recipe = id } end,
     GetRecipeInfo = function(id) local r = recipes[id]; if r then r.recipeID = id end return r end,
     GetRecipeSchematic = function(id) return schematics[id] end,
 }
 Enum = { CraftingReagentType = { Basic = 1 } }
-local live = { { "First Aid", nil, 42, 75 } }
+local live = { { "First Aid", 135966, 42, 75 } }
 function GetProfessions() return 1 end
-function GetProfessionInfo(i) local p = live[i]; return p and p[1], nil, p and p[3], p and p[4] end
+function GetProfessionInfo(i) local p = live[i]; return p and p[1], p and p[2], p and p[3], p and p[4], 1, 30, 129 end
+local have = { [2589] = 7 }
+function GetItemCount(id) return have[id] or 0 end
 
 local sell = { [2589] = 25, [4306] = 100, [1251] = 8 }
 C_Item = { GetItemInfo = function(link)
@@ -54,7 +61,11 @@ assert(loadfile("Modules/Professions/Module.lua"))("Tempus", T)
 local Scan, PM = T.Professions.Scan, T.Professions.Module
 
 local data = Scan.Read()
-assert(data.name == "First Aid" and #data.recipes == 2, "learned recipes only; gathering skipped")
+assert(data.name == "First Aid" and #data.recipes == 3, "learned and unlearned recipes; gathering skipped")
+local notLearned = data.recipes[3]
+assert(notLearned.id == 12 and notLearned.learned == false and notLearned.gray == 100, "an unlearned recipe is kept, marked")
+assert(notLearned.source == "Trainer: Nurse Stormwind", "its source, without color codes: " .. tostring(notLearned.source))
+assert(data.recipes[1].learned == nil and data.recipes[1].source == nil)
 assert(data.skill == 42 and data.max == 75, "live skill wins over the window's number")
 local bandage = data.recipes[1]
 assert(bandage.id == 10 and bandage.difficulty == 0 and bandage.gray == 60 and bandage.skill == 42)
@@ -92,13 +103,63 @@ assert(Scan.Resale(1251) == 8 and Scan.Resale(4306) == 630, "resale: vendor pric
 local plan, reason, view = Scan.MakePlan("First Aid", 60)
 assert(plan and view.skill == 42 and plan.reached == 60 and #plan.steps >= 1, reason)
 assert(Scan.MakePlan("Herbalism", 0) == nil and select(2, Scan.MakePlan("Herbalism", 0)):find("Open the Herbalism window"))
+for _, step in ipairs(plan.steps) do assert(step.recipe.learned ~= false, "the plan never uses an unlearned recipe") end
 
--- The command: loose names, optional target, shows the window.
+-- The professions the character has, with what opens their window.
+local profs = Scan.Professions()
+assert(#profs == 1 and profs[1].name == "First Aid" and profs[1].icon == 135966 and profs[1].skill == 42 and profs[1].max == 75 and profs[1].line == 129)
+assert(Scan.Skills()["First Aid"].line == 129)
+
+-- A view: live skill, saved recipes, prices looked up once.
+local quotes = 0
+local quote = T.Market.Quote
+T.Market.Quote = function(...) quotes = quotes + 1; return quote(...) end
+local v = Scan.View("First Aid")
+assert(v.skill == 42 and v.max == 75 and v.icon == 135966 and v.line == 129 and #v.recipes == 3 and v.data == TempusDB.professionData["Tester - Realm"]["First Aid"])
+assert(v.priceOf(4306) == 700 and v.priceOf(4306) == 700 and quotes == 1, "one lookup per item per view")
+assert(v.priceOf(77777) == nil and v.priceOf(77777) == nil, "an unknown price stays unknown")
+assert(v.resaleOf(1251) == 8)
+T.Market.Quote = quote
+assert(Scan.View("Herbalism") == nil, "nothing known about a profession the character does not have")
+assert(Scan.PlanFor(v, 60).reached == 60)
+live[2] = { "Mining", 136248, 64, 75 }
+function GetProfessions() return 1, 2 end
+local unread = Scan.View("Mining")
+assert(unread.skill == 64 and unread.recipes == nil and Scan.PlanFor(unread, 0) == nil, "a profession never read has a skill but no plan")
+function GetProfessions() return 1 end
+live[2] = nil
+
+-- Counts, links and opening the game's window.
+assert(Scan.Have(2589) == 7 and Scan.Have(1) == 0)
+assert(Scan.RecipeLink(data.recipes[1]) == "|Hrecipe:10|h[Linen Bandage]|h")
+assert(Scan.RecipeLink({ id = 99, output = { id = 1251 } }) == "item:1251", "no recipe link: the item it makes")
+assert(Scan.RecipeLink({ id = 99 }) == nil)
+assert(Scan.Open("First Aid") == true and opened.line == 129, "opens by skill line")
+assert(Scan.Open("First Aid", 11) == true and opened.recipe == 11, "opens at a recipe")
+assert(Scan.Open("Herbalism") == false, "not a profession the character has")
+function InCombatLockdown() return true end
+opened = nil
+assert(Scan.Open("First Aid") == false and opened == nil, "never in combat")
+InCombatLockdown = nil
+
+-- The command: loose names and an optional target open the window; nothing toggles it.
+local windowCalls = {}
+T.Professions.Window = {
+    Open = function(name, to) windowCalls[#windowCalls + 1] = { "open", name, to } end,
+    Toggle = function() windowCalls[#windowCalls + 1] = { "toggle" } end,
+    Queue = function() windowCalls[#windowCalls + 1] = { "queue" } end,
+}
 PM.Command("first 60")
-assert(shown and shown.title == "First Aid leveling plan" and shown.text:find("First Aid: skill 42 to 60", 1, true), shown and shown.text)
-shown = nil
+assert(windowCalls[1][1] == "open" and windowCalls[1][2] == "First Aid" and windowCalls[1][3] == 60)
+PM.Command("")
+assert(windowCalls[2][1] == "toggle")
 PM.Command("zzz")
-assert(shown == nil and printed[#printed]:find("no scanned profession"), "an unknown name says so")
+assert(#windowCalls == 2 and printed[#printed]:find("no profession matching"), "an unknown name says so")
+PM.ShowPlan("First Aid", 60)
+assert(shown and shown.title == "First Aid leveling plan" and shown.text:find("First Aid: skill 42 to 60", 1, true), shown and shown.text)
+PM.Changed()
+assert(windowCalls[#windowCalls][1] == "queue", "a change redraws the open window")
+assert(PM.GuideURL("Herbalism") == "https://www.wow-professions.com/forever/herbalism-leveling-guide" and PM.GuideURL("Juggling") == nil)
 
 -- The trainer reminder: from the skill levels alone, once per profession and rank per session.
 live = { { "First Aid", nil, 60, 75 } }
@@ -125,7 +186,7 @@ assert(#printed == 0, "off means off")
 local probe = Scan.Probe()
 assert(TempusDB.professionProbe == probe and #probe > 5)
 local text = table.concat(probe, "\n")
-assert(text:find("C_TradeSkillUI: yes", 1, true) and text:find("GetAllRecipeIDs: 4 ids", 1, true) and text:find("Read: First Aid, 2 recipes", 1, true), text)
+assert(text:find("C_TradeSkillUI: yes", 1, true) and text:find("GetAllRecipeIDs: 4 ids", 1, true) and text:find("Read: First Aid, 3 recipes", 1, true), text)
 local saved = C_TradeSkillUI
 C_TradeSkillUI = nil
 assert(table.concat(Scan.Probe(), "\n"):find("C_TradeSkillUI: NO", 1, true))
@@ -136,5 +197,5 @@ local sections = {}
 for _, p in ipairs(pages) do sections[p.section] = true end
 assert(sections.professions and not sections.convenience)
 assert(modules.professions and modules.professions.defaults.reminders == true)
-assert(PM.GuideText():find("herbalism-leveling-guide", 1, true))
+assert(#pages == 1, "one page: the window holds the rest")
 print("PASS: professions scan and module")

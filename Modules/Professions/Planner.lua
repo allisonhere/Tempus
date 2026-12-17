@@ -19,12 +19,15 @@ P.CHANCE = { [0] = 1.0, [1] = 0.75, [2] = 0.25, [3] = 0 }
 P.VENDOR_BUY_FACTOR = 4     -- a vendor sells an item for about four times what it buys it back for
 P.RESALE_FACTOR = 0.9       -- what is left of an auction price after the cut
 
--- Skill caps and what lifts them: a trainer rank is learned once the skill reaches `needs`.
-P.RANKS = {
-    { cap = 75, next = "Journeyman", needs = 50, newCap = 150 },
-    { cap = 150, next = "Expert", needs = 125, newCap = 225 },
-    { cap = 225, next = "Artisan", needs = 200, newCap = 300 },
+-- The rank ladder: a rank covers skill `from` to `to` (its cap) and, past the first, is learned from a trainer
+-- once the skill reaches `needs`.
+P.LADDER = {
+    { name = "Apprentice", from = 1, to = 75 },
+    { name = "Journeyman", from = 75, to = 150, needs = 50 },
+    { name = "Expert", from = 150, to = 225, needs = 125 },
+    { name = "Artisan", from = 225, to = 300, needs = 200 },
 }
+P.MAX = 300
 
 local function isNumber(v) return type(v) == "number" and v == v end
 
@@ -72,14 +75,34 @@ function P.CraftCost(recipe, priceOf, resaleOf)
     return net, gross, priced
 end
 
--- The trainer rank to learn next, or nil: only when the cap is reached or the skill is high enough to learn it.
-function P.TrainerNote(skill, cap)
-    for _, r in ipairs(P.RANKS) do
-        if cap == r.cap and isNumber(skill) and skill >= r.needs then
-            return ("Learn %s at a trainer: it needs %d skill and raises the cap to %d."):format(r.next, r.needs, r.newCap)
-        end
+-- The rank whose cap is `cap`, and its place in the ladder.
+function P.Rank(cap)
+    for i, rank in ipairs(P.LADDER) do
+        if rank.to == cap then return rank, i end
     end
-    return nil
+end
+
+-- The rank that can be learned from a trainer now, or nil.
+function P.TrainerDue(skill, cap)
+    local _, i = P.Rank(cap)
+    local nextRank = i and P.LADDER[i + 1]
+    if nextRank and isNumber(skill) and skill >= nextRank.needs then return nextRank end
+end
+
+function P.TrainerNote(skill, cap)
+    local rank = P.TrainerDue(skill, cap)
+    if rank then return ("Learn %s at a trainer: it needs %d skill and raises the cap to %d."):format(rank.name, rank.needs, rank.to) end
+end
+
+-- How many crafts of a recipe the materials held cover, with `have(itemID)` the count held; nil for a recipe
+-- with no reagents.
+function P.Craftable(recipe, have)
+    local crafts
+    for _, reagent in ipairs(recipe.reagents or {}) do
+        local n = math.floor((have(reagent.id) or 0) / reagent.qty)
+        if not crafts or n < crafts then crafts = n end
+    end
+    return crafts
 end
 
 -- The plan from `from` to `to`.
@@ -133,7 +156,8 @@ function P.Plan(data, from, to, opts)
             break
         end
         if not (current and current.entry == best) then
-            current = { entry = best, recipe = best.recipe, from = skill, to = skill, expected = 0 }
+            current = { entry = best, recipe = best.recipe, from = skill, to = skill, expected = 0,
+                difficulty = P.Difficulty(best.recipe, skill) }
             plan.steps[#plan.steps + 1] = current
         end
         current.expected = current.expected + 1 / bestChance
@@ -162,6 +186,117 @@ function P.Plan(data, from, to, opts)
         plan.note = plan.note or P.TrainerNote(to, cap)
     end
     return plan
+end
+
+local function ByGray(a, b)
+    if a.gray ~= b.gray then return a.gray < b.gray end
+    return tostring(a.name) < tostring(b.name)
+end
+
+-- The road from 1 to the top as stages, one per rank.
+--   view: { skill, max, recipes } (recipes nil when the profession was never read)
+-- Each stage: { name, from, to, needs, state, trained, canTrain, known = { recipe }, learn = { recipe } }
+--   state: "done" (the skill is past it), "current" (the skill is inside it) or "ahead"
+--   trained: the rank is learned; canTrain: it can be learned from a trainer now
+--   known: recipes you know that still give skill-ups inside the stage, soonest to turn gray first
+--   learn: recipes not learned yet whose last skill-up falls inside the stage
+function P.Guide(view)
+    local skill = isNumber(view.skill) and view.skill or 1
+    local cap = isNumber(view.max) and view.max or P.LADDER[1].to
+    local due = P.TrainerDue(skill, cap)
+    local stages = {}
+    for i, rank in ipairs(P.LADDER) do
+        local state = "ahead"
+        if skill >= rank.to then state = "done" elseif i == 1 or skill >= rank.from then state = "current" end
+        stages[i] = { name = rank.name, from = rank.from, to = rank.to, needs = rank.needs, state = state,
+            trained = cap >= rank.to, canTrain = due == rank, known = {}, learn = {} }
+    end
+    for _, recipe in ipairs(view.recipes or {}) do
+        local gray = recipe.gray
+        if isNumber(gray) and gray > skill then
+            if recipe.learned == false then
+                local home = stages[#stages]
+                for _, stage in ipairs(stages) do
+                    if gray <= stage.to then home = stage; break end
+                end
+                home.learn[#home.learn + 1] = recipe
+            elseif recipe.difficulty ~= P.GRAY then
+                for i, stage in ipairs(stages) do
+                    if stage.state ~= "done" and (i == 1 or gray > stage.from) then stage.known[#stage.known + 1] = recipe end
+                end
+            end
+        end
+    end
+    for _, stage in ipairs(stages) do
+        table.sort(stage.known, ByGray)
+        table.sort(stage.learn, ByGray)
+    end
+    return stages
+end
+
+-- What to do next, most pressing first.
+--   ctx: { name, skill, max, data (nil when never read), plan (nil without data), have(itemID) -> count held }
+-- Each: { kind, tone = "warn" | "good" | "info", title, text, recipe, action = "open" | "shop" }
+function P.Suggestions(ctx)
+    local out = {}
+    local name, skill, cap, plan = ctx.name or "profession", ctx.skill or 0, ctx.max or 0, ctx.plan
+    local due = P.TrainerDue(skill, cap)
+    if skill >= P.MAX then
+        out[#out + 1] = { kind = "maxed", tone = "good", title = "Maxed out", text = ("%s is at %d. Nothing left to level."):format(name, P.MAX) }
+    elseif due then
+        out[#out + 1] = { kind = "train", tone = "warn", title = "Visit a " .. name .. " trainer",
+            text = skill >= cap
+                and ("You are at the cap of %d, so nothing gives skill until you learn %s. It raises the cap to %d."):format(cap, due.name, due.to)
+                or ("You can learn %s now: it needs %d skill and raises the cap to %d. You have %d point%s left before the cap stops you."):format(
+                    due.name, due.needs, due.to, cap - skill, cap - skill == 1 and "" or "s") }
+    elseif cap > 0 and skill >= cap then
+        out[#out + 1] = { kind = "capped", tone = "warn", title = "At the cap",
+            text = ("You are at the cap of %d. Learn the next rank at a trainer to keep leveling."):format(cap) }
+    end
+    if not ctx.data then
+        out[#out + 1] = { kind = "read", tone = "info", title = "Recipes not read yet", action = "open",
+            text = ("Open the %s window once and Tempus reads its recipes to build a plan. A profession with no recipes levels by gathering."):format(name) }
+        return out
+    end
+    local step = plan and plan.steps[1]
+    if step then
+        local ready = ctx.have and P.Craftable(step.recipe, ctx.have)
+        local text = ("Craft %s about %d time%s to reach %d."):format(step.recipe.name or "the first recipe", step.crafts, step.crafts == 1 and "" or "s", step.to)
+        if ready then
+            if ready >= step.crafts then text = text .. " You hold the materials for all of them."
+            elseif ready > 0 then text = text .. (" You hold the materials for %d."):format(ready)
+            else text = text .. " You hold none of the materials yet." end
+        end
+        out[#out + 1] = { kind = "craft", tone = (ready and ready >= step.crafts) and "good" or "info", title = "Next up", text = text,
+            recipe = step.recipe, action = (ready and ready < step.crafts) and "shop" or nil }
+    end
+    if plan and plan.stuck and skill < cap then
+        out[#out + 1] = { kind = "stuck", tone = "warn", text = plan.stuck.reason,
+            title = step and ("The plan stops at %d"):format(plan.stuck.skill) or "Nothing you know gives skill-ups" }
+    end
+    local learn = {}
+    for _, recipe in ipairs(ctx.data.recipes or {}) do
+        if recipe.learned == false and isNumber(recipe.gray) and recipe.gray > skill then learn[#learn + 1] = recipe end
+    end
+    if #learn > 0 then
+        table.sort(learn, ByGray)
+        local names = {}
+        for i = 1, math.min(3, #learn) do names[i] = tostring(learn[i].name) end
+        out[#out + 1] = { kind = "learn", tone = (plan and plan.stuck) and "warn" or "info", recipe = learn[1],
+            title = ("%d recipe%s you have not learned"):format(#learn, #learn == 1 and "" or "s"),
+            text = table.concat(names, ", ") .. (#learn > 3 and (" and %d more"):format(#learn - 3) or "")
+                .. (#learn == 1 and " still gives" or " still give") .. " skill-ups. The Recipes tab says where each one comes from." }
+    end
+    if plan and plan.unpriced > 0 then
+        out[#out + 1] = { kind = "prices", tone = "info", title = "Some prices are missing",
+            text = ("%d step%s reagents with no known price, counted as free. Scan the auction house for real costs."):format(
+                plan.unpriced, plan.unpriced == 1 and " uses" or "s use") }
+    end
+    if isNumber(ctx.data.skill) and skill - ctx.data.skill >= 15 then
+        out[#out + 1] = { kind = "stale", tone = "info", title = ("Recipes were read at skill %d"):format(ctx.data.skill), action = "open",
+            text = "Open the window again so the recipe colors and the plan are current." }
+    end
+    return out
 end
 
 -- Plan lines for display. money(copper) -> text; nameOf(itemID) -> item name.

@@ -861,10 +861,10 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "planprobe" then
         if T.Professions and T.Professions.Scan then for _, line in ipairs(T.Professions.Scan.Probe()) do T:Print("%s", line) end
         else T:Print("the Professions module is not loaded.") end
-    elseif msg == "plan" or msg == "levelplan" then
+    elseif msg == "prof" or msg == "professions" or msg == "plan" then
         if T.Professions and T.Professions.Module and T:ModuleEnabled("professions") then
             T.Professions.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
-        else T:Print("turn on the Professions module to use /tempus plan.") end
+        else T:Print("turn on the Professions module to use /tempus prof.") end
     elseif msg == "gear" or msg == "upgrades" or msg == "deals" then
         if T.Market and T.Market.ToggleUpgrades and T:ModuleEnabled("market") then T.Market:ToggleUpgrades()
         else T:Print("turn on the Auction values module to use Gear Advisor.") end

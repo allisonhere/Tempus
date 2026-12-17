@@ -62,6 +62,77 @@ assert(capped.note:find("Journeyman") and capped.note:find("150"), capped.note)
 assert(P.TrainerNote(40, 75) == nil and P.TrainerNote(130, 150):find("Expert") and P.TrainerNote(205, 225):find("Artisan"))
 assert(P.TrainerNote(300, 300) == nil)
 
+-- The rank ladder.
+assert(P.Rank(75).name == "Apprentice" and P.Rank(300).name == "Artisan" and P.Rank(90) == nil)
+assert(P.TrainerDue(49, 75) == nil and P.TrainerDue(50, 75).name == "Journeyman" and P.TrainerDue(75, 75).to == 150)
+assert(P.TrainerDue(60, 150) == nil, "already learned")
+assert(plan.steps[1].difficulty == P.Difficulty(plan.steps[1].recipe, plan.steps[1].from), "a step carries its color")
+
+-- Materials held: the reagent you are shortest of decides; no reagents means no limit to speak of.
+local two = { reagents = { { id = 1, qty = 2 }, { id = 2, qty = 1 } } }
+assert(P.Craftable(two, function(id) return id == 1 and 9 or 3 end) == 3)
+assert(P.Craftable(two, function(id) return id == 1 and 9 or 0 end) == 0)
+assert(P.Craftable({ reagents = {} }, function() return 0 end) == nil)
+
+-- The guide: one stage per rank, with where the skill stands and which recipes belong where.
+local book = {
+    { id = 1, name = "Known low", difficulty = 1, skill = 60, gray = 80, reagents = {} },
+    { id = 2, name = "Known long", difficulty = 0, skill = 60, gray = 160, reagents = {} },
+    { id = 3, name = "Known gray", difficulty = 3, skill = 60, gray = 40, reagents = {} },
+    { id = 4, name = "Learn soon", difficulty = 0, skill = 60, gray = 70, learned = false, reagents = {} },
+    { id = 5, name = "Learn later", difficulty = 0, skill = 60, gray = 140, learned = false, reagents = {} },
+    { id = 6, name = "Learn last", difficulty = 0, skill = 60, gray = 310, learned = false, reagents = {} },
+    { id = 7, name = "Learn never", difficulty = 0, skill = 60, gray = 30, learned = false, reagents = {} },
+}
+local stages = P.Guide({ skill = 60, max = 75, recipes = book })
+assert(#stages == 4 and stages[1].name == "Apprentice" and stages[4].name == "Artisan")
+assert(stages[1].state == "current" and stages[1].trained and not stages[1].canTrain)
+assert(stages[2].state == "ahead" and not stages[2].trained and stages[2].canTrain, "Journeyman can be learned at 60")
+assert(stages[3].state == "ahead" and not stages[3].canTrain and stages[3].needs == 125)
+assert(#stages[1].known == 2 and stages[1].known[1].name == "Known low" and stages[1].known[2].name == "Known long", "soonest to turn gray first; gray ones left out")
+assert(#stages[2].known == 2, "both still give skill-ups past 75")
+assert(#stages[3].known == 1 and stages[3].known[1].name == "Known long" and #stages[4].known == 0, "only what is not gray by the stage's start")
+assert(#stages[1].learn == 1 and stages[1].learn[1].name == "Learn soon")
+assert(#stages[2].learn == 1 and stages[2].learn[1].name == "Learn later")
+assert(#stages[4].learn == 1 and stages[4].learn[1].name == "Learn last", "past the top goes with the last rank")
+local later = P.Guide({ skill = 75, max = 75 })
+assert(later[1].state == "done" and later[2].state == "current" and not later[2].trained and later[2].canTrain, "at the cap: the next rank is where you stand, untrained")
+assert(#later[2].known == 0 and #later[2].learn == 0, "no recipes read is not an error")
+local top = P.Guide({ skill = 300, max = 300 })
+assert(top[4].state == "done" and top[4].trained)
+
+-- Suggestions, most pressing first.
+local function kinds(list) local out = {} for i, s in ipairs(list) do out[i] = s.kind end return table.concat(out, ",") end
+local bookData = { skill = 60, recipes = book }
+local bookPlan = P.Plan({ skill = 60, max = 75, recipes = book }, 60, 75, {})
+local s = P.Suggestions({ name = "Cooking", skill = 60, max = 75, data = bookData, plan = bookPlan, have = function() return 0 end })
+assert(kinds(s) == "train,craft,learn", kinds(s))
+assert(s[1].tone == "warn" and s[1].title == "Visit a Cooking trainer" and s[1].text:find("Journeyman") and s[1].text:find("15 points left"), s[1].text)
+assert(s[2].recipe == bookPlan.steps[1].recipe and s[2].action == nil, "nothing to shop for: the recipe has no reagents")
+assert(s[3].title == "3 recipes you have not learned" and s[3].text:find("Learn soon, Learn later, Learn last still give", 1, true), s[3].text)
+-- Never read: say so and stop.
+s = P.Suggestions({ name = "Mining", skill = 20, max = 75 })
+assert(kinds(s) == "read" and s[1].action == "open")
+-- At the cap with the next rank due.
+s = P.Suggestions({ name = "Mining", skill = 75, max = 75 })
+assert(kinds(s) == "train,read" and s[1].text:find("nothing gives skill until you learn Journeyman", 1, true))
+-- Materials for the next step: short, part and all.
+local needy = { id = 9, name = "Needy", difficulty = 0, skill = 10, gray = 500, reagents = { { id = 1, qty = 2 } } }
+local needyPlan = P.Plan({ skill = 10, max = 75, recipes = { needy } }, 10, 14, { priceOf = priceOf })
+local function next(have) return P.Suggestions({ name = "X", skill = 10, max = 75, data = { skill = 10, recipes = { needy } }, plan = needyPlan, have = function() return have end })[1] end
+assert(next(0).action == "shop" and next(0).text:find("none of the materials"))
+assert(next(4).action == "shop" and next(4).text:find("materials for 2%."))
+assert(next(8).action == nil and next(8).tone == "good" and next(8).text:find("for all of them"))
+-- Stuck, unpriced, stale and maxed.
+local short = { id = 5, name = "Short", difficulty = 0, skill = 1, gray = 12, reagents = { { id = 2, qty = 1 } } }
+local shortPlan = P.Plan({ skill = 1, max = 75, recipes = { short } }, 1, 30, { priceOf = priceOf })
+s = P.Suggestions({ name = "X", skill = 1, max = 75, data = { skill = 1, recipes = { short } }, plan = shortPlan })
+assert(kinds(s) == "craft,stuck,prices" and s[2].title == "The plan stops at 12", kinds(s))
+s = P.Suggestions({ name = "X", skill = 40, max = 75, data = { skill = 20, recipes = {} }, plan = P.Plan({ skill = 40, max = 75, recipes = {} }, 40, 75, {}) })
+assert(kinds(s) == "stuck,stale" and s[1].title == "Nothing you know gives skill-ups", kinds(s))
+s = P.Suggestions({ name = "X", skill = 300, max = 300, data = { skill = 300, recipes = {} } })
+assert(kinds(s) == "maxed" and s[1].tone == "good")
+
 -- Already there.
 assert(#P.Plan(data, 30, 30, {}).steps == 0)
 

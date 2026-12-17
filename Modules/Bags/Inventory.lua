@@ -160,9 +160,10 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
         items = occupied
         for _, item in ipairs(empty) do items[#items + 1] = item end
     end
+    local isTail
     if mode == "GRID" and opts.customItems then
-        -- Trailing custom categories go to the bottom of the grid, in LAST_CUSTOM order, with the
-        -- rest keeping their slot (or sorted) order.
+        -- Trailing custom categories form their own block under the grid, in LAST_CUSTOM order, with
+        -- the rest keeping their slot (or sorted) order.
         local head, tail = {}, {}
         for _, item in ipairs(items) do
             local rank = TailRank(item, opts.customItems)
@@ -173,12 +174,14 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
                 if a.rank ~= b.rank then return a.rank < b.rank end
                 return a.index < b.index
             end)
-            for _, entry in ipairs(tail) do head[#head + 1] = entry.item end
+            isTail = {}
+            for _, entry in ipairs(tail) do head[#head + 1] = entry.item; isTail[entry.item] = true end
             items = head
         end
     end
     for _, item in ipairs(items) do
         local key, label = "GRID", nil
+        if isTail and isTail[item] then key = "GRID_TAIL" end
         if mode == "CATEGORIES" then
             key, label = CategoryFor(item, opts.customItems)
             if key:find("^CUSTOM:") and not labels[key] then
@@ -219,6 +222,9 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
         end
     else
         projection.sections[1] = { key = "GRID", count = #(groups.GRID or {}), keys = groups.GRID or {} }
+        if groups.GRID_TAIL then
+            projection.sections[2] = { key = "GRID_TAIL", count = #groups.GRID_TAIL, keys = groups.GRID_TAIL, gapBefore = true }
+        end
     end
     projection.emptyResult = projection.visibleCount == 0
     return projection

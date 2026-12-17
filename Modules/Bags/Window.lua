@@ -459,6 +459,7 @@ function Window:Render(snapshot, projection)
 
     local y, headerIndex = 0, 0
     for _, section in ipairs(projection.sections) do
+        if section.gapBefore and y > 0 then y = y + 10 end
         if section.label then
             headerIndex = headerIndex + 1
             local header = SectionHeader(self, headerIndex)

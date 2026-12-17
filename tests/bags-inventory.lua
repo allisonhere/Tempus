@@ -101,8 +101,11 @@ do
         "ammo, reagent, gathering and wtd sort last, in that order, after built-ins")
 
     local gridTail = I.Project(snap, "GRID", "", true, { customItems = { [1] = "WTD", [2] = "Ammo", [4] = "ammo", [6] = "Fishing" } })
-    assert(Keys(gridTail) == "CARRIED:0:3,CARRIED:1:2,CARRIED:1:3,CARRIED:1:4,CARRIED:0:2,CARRIED:1:1,CARRIED:0:1",
-        "grid: ammo, reagent, gathering and wtd items go to the bottom in that order, others keep slot order")
+    assert(#gridTail.sections == 2 and gridTail.sections[2].gapBefore, "grid: trailing items form their own block")
+    assert(Keys(gridTail, 1) == "CARRIED:0:3,CARRIED:1:2,CARRIED:1:3,CARRIED:1:4", "grid: others keep slot order")
+    assert(Keys(gridTail, 2) == "CARRIED:0:2,CARRIED:1:1,CARRIED:0:1",
+        "grid: ammo, reagent, gathering and wtd items go to the bottom block in that order")
+    assert(#I.Project(snap, "GRID", "", true).sections == 1, "grid: no trailing block without those categories")
 
     local folded = I.Project(snap, "CATEGORIES", "", false, { collapsed = { EQUIPMENT = true } })
     local equipment

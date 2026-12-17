@@ -325,6 +325,40 @@ Add("zone", "Zone", {
     click = function() if ToggleWorldMap then ToggleWorldMap() end end,
 })
 
+-- Equipped ammunition. Turns amber when the stack is running low.
+local LOW_AMMO = 200
+
+function DB.AmmoCount()
+    local ammoSlot = 0
+    local slotInfo = (C_PaperDollInfo and C_PaperDollInfo.GetInventorySlotInfo) or GetInventorySlotInfo
+    local slotOK, slot = pcall(slotInfo, "AmmoSlot")
+    if slotOK and T.Num(slot) then ammoSlot = slot end
+    local ok, count = pcall(GetInventoryItemCount, "player", ammoSlot)
+    if not ok or not T.Num(count) then return end
+    -- The inventory count API can return one for an empty slot.
+    if count == 1 then
+        local textureOK, texture = pcall(GetInventoryItemTexture, "player", ammoSlot)
+        if not textureOK or T.issecret(texture) then return end
+        if not texture then return 0 end
+    end
+    return count
+end
+
+Add("ammo", "Ammo", {
+    events = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED" },
+    text = function()
+        local count = DB.AmmoCount()
+        local color = count and count < LOW_AMMO and "ffbf62" or T.accentHex
+        return ("Ammo |cff%s%s|r"):format(color, count or "--")
+    end,
+    tooltip = function(tt)
+        tt:AddLine("Equipped ammunition", 1, 1, 1)
+        tt:AddDoubleLine("Remaining", DB.AmmoCount() or "--", 0.7, 0.75, 0.8, 1, 1, 1)
+        tt:AddLine(" ")
+        tt:AddLine("Turns amber below " .. LOW_AMMO, 0.5, 0.8, 1)
+    end,
+})
+
 function DB:TextList()
     local list = { { "NONE", "Empty" } }
     for key, def in pairs(DB.texts) do list[#list + 1] = { key, def.label } end

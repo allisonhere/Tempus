@@ -188,7 +188,7 @@ local p = M.upgradePanel
 assert(p and p:IsShown(), 'panel opens')
 assert(p.rows[1].shown and p.rows[1].header and p.rows[1].name.text == 'Chest', 'group header row')
 assert(p.rows[2].shown and p.rows[2].itemID == 4 and not p.rows[3].shown)
-assert(p.status.text:find('Loading item data %(1%)'), p.status.text)
+assert(p.status.text:find('Loading item data %(1 left%)'), p.status.text)
 assert(p.content.height == 2 * 22, 'scroll content counts header rows')
 p:Hide()
 -- many results across slots: content grows past the viewport, scroll position clamped when the list shrinks
@@ -603,3 +603,153 @@ for _, e in ipairs(skillList) do if e.id == 4 then gotFour = true end end
 assert(not gotFour and skillHidden == 1, 'the profession-locked chest is left out and counted')
 M.TipLines = realTip
 M.ForgetSkillChecks()
+
+-- Item data: each item is asked for once, what loaded stays loaded, and an item the game cannot load is not
+-- waited for. The count of items still loading can only go down.
+M.Items.Reset()
+M.ForgetSkillChecks()
+requests = {}
+worn = {}
+C_Item.GetItemInfoInstant = function(id) local i = info[id]; if i then return id, 'x', 'y', i[3], 'icon', i[1], i[2] end end
+C_Item.GetItemInfo = function(id) local i = info[id]; if i and i[4] then return 'n' .. id, 'link' .. id, 1, i[4], i[5] end end
+info[700] = { 4, 4, 'INVTYPE_LEGS', nil, 40 }
+info[701] = { 4, 4, 'INVTYPE_LEGS', nil, 40 }
+Seed({ [700] = 1 * G, [701] = 1 * G })
+local _, waiting, asked = M:FindUpgrades()
+assert(waiting == 2 and asked == 2 and #requests == 2, 'both asked for')
+_, waiting, asked = M:FindUpgrades()
+assert(waiting == 2 and asked == 0 and #requests == 2, 'not asked again while the answer is on its way')
+time = function() return 2000025 end
+_, waiting, asked = M:FindUpgrades()
+assert(waiting == 2 and asked == 2 and #requests == 4, 'an unanswered request is repeated after a while')
+time = function() return 2000000 end
+info[700][4] = 60
+assert(M.Items.Result(700, true) == true and M.Items.Result(701, false) == true, 'answers to what was asked')
+assert(M.Items.Result(999, true) == false, 'an item nobody here asked for is not a reason to refresh')
+local got
+got, waiting = M:FindUpgrades()
+assert(waiting == 0 and #got == 1 and got[1].id == 700 and got[1].source == 'auction' and got[1].key == 'auction:700',
+    'the failed item is not waited for; the loaded one is listed')
+info[700][4] = nil
+got, waiting = M:FindUpgrades()
+assert(waiting == 0 and #got == 1 and got[1].level == 60, 'what loaded once stays loaded when the client forgets it')
+info[700][4] = 60
+-- The worn item's level unreadable for a moment: the slot keeps its listings.
+worn = { [7] = 50 }
+got = M:FindUpgrades()
+assert(#got == 1 and got[1].gain == 10)
+local realDetailed = C_Item.GetDetailedItemLevelInfo
+C_Item.GetDetailedItemLevelInfo = function() return nil end
+got, waiting = M:FindUpgrades()
+assert(#got == 1 and got[1].gain == 10 and waiting == 0, 'the last known worn level stands in')
+C_Item.GetDetailedItemLevelInfo = realDetailed
+
+-- The footer: short enough for two lines of the window.
+assert(M.FootText(nil) == '')
+assert(M.FootText(300, nil, 0, 0, 0) == 'Scanned 5 min ago. Ranked by how much your stats improve for the price.')
+local foot = M.FootText(7200, 'rare, levels 20-30', 12, 30, 4)
+assert(foot:find('Scanned 2 h ago', 1, true) and foot:find(' AH filters: rare, levels 20-30.', 1, true)
+    and foot:find(' Left out: 12 no better than what you carry, 30 worse for your build, 4 needing a profession you lack.', 1, true), foot)
+assert(#foot < 250, 'two lines of the window: ' .. #foot)
+
+-- Other sources: gear you can craft and gear you own, judged and listed with the auction listings.
+info[710] = { 4, 4, 'INVTYPE_LEGS', 55, 40 }    -- legs you can craft
+info[711] = { 4, 4, 'INVTYPE_HEAD', 58, 40 }    -- a helm in the bags
+info[712] = { 4, 4, 'INVTYPE_HEAD', 40, 40 }    -- a worse helm in the bank
+info[713] = { 4, 1, 'INVTYPE_CHEST', 80, 40 }   -- cloth on another character: a warrior cannot wear it
+info[714] = { 4, 4, 'INVTYPE_WAIST', nil, 40 }  -- a craftable belt whose item is not loaded
+local helm = '|Hitem:711|h[Helm]|h'
+local scores = {
+    ['item:700'] = { upgrade = 20, upgradePct = 5, slot = 7 }, ['item:710'] = { upgrade = 12, upgradePct = 3.4, slot = 7 },
+    [helm] = { upgrade = 8, upgradePct = 2, slot = 1, warnings = { 'Breaks a set: you wear 2 pieces' }, perks = { 'Defias: 3 of it worn with this' } },
+    ['item:712'] = { upgrade = -3, upgradePct = -1, slot = 1 }, ['item:713'] = { upgrade = 50, upgradePct = 9, slot = 5 },
+}
+T.GearAdvisor.Api = { ScoreItem = function(link) return scores[link] end, RegisterCallback = function() end }
+T.GearAdvisor.Sources = {
+    Crafted = function() return {
+        { id = 710, link = 'item:710', source = 'craft', cost = 4000, priced = true, profession = 'Blacksmithing', recipe = 9, recipeName = 'Legs', learned = true },
+        { id = 714, link = 'item:714', source = 'craft', profession = 'Blacksmithing', learned = false, where = 'Trainer' } } end,
+    Owned = function() return {
+        { id = 711, link = helm, source = 'bags', cost = 0, bag = 0, slot = 3 }, { id = 712, link = 'item:712', source = 'bank', cost = 0 },
+        { id = 713, link = 'item:713', source = 'alt', who = 'Stomp', cost = 0 }, { id = 711, link = helm, source = 'bags', cost = 0, bag = 1, slot = 1 } } end,
+}
+worn = { [1] = 50, [7] = 50 }
+M.Items.Reset()
+T.db.market.upgradeSource = nil
+Seed({ [700] = 1 * G })
+local all, wait = M:FindAll()
+local by = {} for _, e in ipairs(all) do by[e.id] = e end
+assert(#all == 3 and wait == 1, 'three upgrades listed once each, one crafted item still loading: ' .. #all .. ' ' .. wait)
+assert(by[711].source == 'bags' and by[711].price == 0 and by[711].slot == 1 and by[711].gain == 8 and by[711].pct == 2)
+assert(by[710].source == 'craft' and by[710].price == 4000 and by[710].costKnown and by[710].pct == 3.4 and by[710].profession == 'Blacksmithing')
+assert(by[700].source == 'auction')
+assert(by[711].rank > by[700].rank and by[700].rank > by[710].rank, 'what costs nothing ranks first; crafting competes with buying on cost')
+T.db.market.upgradeSource = 'CRAFT'; Same(Ids((M:FindAll())), { 710 })
+T.db.market.upgradeSource = 'OWNED'; Same(Ids((M:FindAll())), { 711 })
+T.db.market.upgradeSource = 'AUCTION'; Same(Ids((M:FindAll())), { 700 })
+T.db.market.upgradeSource = nil
+TempusDB.auctions = {}
+assert(#M:FindAll() == 2, 'no auction scan: what you can craft and what you own are still listed')
+Seed({ [700] = 1 * G })
+-- How a source reads in the list and in the detail pane, and what its button does.
+assert(M.SourceText(by[711]) == '|cff7CFF8Ain your bags|r' and M.SourceText(by[710]):find('craft', 1, true) and M.SourceText(by[710]):find('40', 1, true))
+assert(M.SourceText({ source = 'craft', costKnown = false, price = 0 }):find('cost ?', 1, true) and M.SourceText({ source = 'alt', who = 'Stomp' }):find('Stomp', 1, true))
+assert(M.SourceLine(by[710]):find('Materials about', 1, true) and M.SourceLine(by[710]):find('You know the recipe (Blacksmithing)', 1, true))
+assert(M.SourceLine({ source = 'craft', learned = false, where = 'Trainer', profession = 'Tailoring' }):find('Recipe not learned: Trainer (Tailoring)', 1, true))
+assert(M.SourceLine({ source = 'craft', who = 'Stomp', profession = 'Tailoring' }):find('Material cost unknown', 1, true))
+assert(M.SourceLine({ source = 'alt', who = 'Stomp' }) == 'Held by Stomp' and M.SourceLine(by[700]) == nil)
+assert(M.ActionLabel(by[700]) == 'Find' and M.ActionLabel(by[711]) == 'Equip' and M.ActionLabel({ source = 'bank' }) == nil)
+assert(M.ActionLabel(by[710]) == nil, 'no Professions window to open')
+local opened = {}
+T.Professions = { Window = { Open = function(name) opened[#opened + 1] = name end, SetTab = function(tab) opened[#opened + 1] = tab end } }
+assert(M.ActionLabel(by[710]) == 'Recipes' and M.ActionLabel({ source = 'craft', who = 'Stomp' }) == nil, "another character's recipe is not yours to open")
+M:ActOn(by[710])
+assert(table.concat(opened, ',') == 'Blacksmithing,recipes')
+local equippedLink, equippedSlot
+EquipItemByName = function(link, slot) equippedLink, equippedSlot = link, slot end
+M:ActOn(by[711])
+assert(equippedLink == helm and equippedSlot == 1, 'Equip puts the item in the slot the judge chose')
+InCombatLockdown = function() return true end
+equippedLink = nil
+M:ActOn(by[711])
+assert(equippedLink == nil, 'never in combat')
+InCombatLockdown = nil
+
+-- The window: source chips, the equip button, rows by source, and which events redraw it.
+local ran
+T.GearAdvisor.Equip = { Count = function() return 2 end, Run = function() ran = true end }
+T.GearAdvisor.Judge = { PercentText = function(pct) return ('%+.1f%%'):format(pct) end }
+M.upgradePanel = nil
+M:ToggleUpgrades()
+local ps = M.upgradePanel
+assert(#ps.sources == 4 and ps.sources[1].key == 'ALL' and ps.sources[3].key == 'CRAFT')
+assert(ps.rows[1].header and ps.rows[1].name.text == 'Head' and ps.rows[2].itemID == 711 and ps.rows[2].price.text == '|cff7CFF8Ain your bags|r')
+assert(ps.rows[2].link == helm and ps.rows[2].gain.text == '+8 ilvl')
+assert(ps.rows[3].header and ps.rows[3].name.text == 'Legs' and ps.rows[4].itemID == 700 and ps.rows[5].itemID == 710)
+assert(ps.status.text == 'Loading item data (1 left)...' and ps.equip.text.text == 'Equip 2 upgrades')
+ps.equip.OnClick()
+assert(ran, 'the button equips what is in the bags')
+for _, i in ipairs({ 2, 4, 5 }) do rawset(ps.rows[i], 'header', false) end   -- the stub returns a function for unset keys
+ps.rows[2].OnEnter(ps.rows[2])
+local d = ps.detail
+assert(d.buy.head.text:find('^You own  ') and d.buy.extra.text:find('In your bags', 1, true) and d.find.text.text == 'Equip', d.buy.head.text)
+assert(d.buy.extra.text:find('Breaks a set: you wear 2 pieces', 1, true) and d.buy.extra.text:find('Defias: 3 of it worn with this', 1, true), 'what the score leaves out is said')
+ps.rows[5].OnEnter(ps.rows[5])
+assert(d.buy.head.text:find('^Crafting  ') and d.find.text.text == 'Recipes')
+ps.rows[4].OnEnter(ps.rows[4])
+assert(d.buy.head.text:find('^Buying  ') and d.find.text.text == 'Find')
+ps.sources[3].OnClick()
+assert(T.db.market.upgradeSource == 'CRAFT' and ps.rows[2].itemID == 710 and not ps.rows[3].shown, 'one source at a time')
+ps.sources[1].OnClick()
+local finds, realFind = 0, M.FindAll
+M.FindAll = function(...) finds = finds + 1; return realFind(...) end
+ps.OnEvent(ps, 'ITEM_DATA_LOAD_RESULT', 12345, true)
+assert(finds == 0, 'an item loading elsewhere in the game does not redraw the list')
+ps.OnEvent(ps, 'ITEM_DATA_LOAD_RESULT', 714, true)
+assert(finds == 1, 'an item this window asked for does')
+ps.OnEvent(ps, 'BAG_UPDATE_DELAYED')
+assert(finds == 2, 'so does a change in the bags')
+M.FindAll = realFind
+ps:Hide()
+T.GearAdvisor.Api, T.GearAdvisor.Sources, T.GearAdvisor.Equip, T.GearAdvisor.Judge, T.Professions = nil, nil, nil, nil, nil
+print('ok: sources and loading')

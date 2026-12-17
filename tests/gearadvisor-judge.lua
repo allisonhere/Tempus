@@ -126,6 +126,115 @@ assert(Reason(Ctx({ dual = false }), offWeapon) == "NOT_USABLE", "an off-hand we
 local future = Item(96, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 40 }, { minLevel = 70 })
 assert(J.Evaluate(Ctx(), future).requiredLevel == 70)
 
+-- Sets and enchants are reported, never priced.
+for k in pairs(worn) do worn[k] = nil end
+local MIGHT, WRATH = { setID = 209, setName = "Battlegear of Might" }, { setID = 218, setName = "Battlegear of Wrath" }
+local mHead = Item(50, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 }, MIGHT)
+local mChest = Item(51, "INVTYPE_CHEST", { ITEM_MOD_STRENGTH_SHORT = 10 }, MIGHT)
+local mLegs = Item(52, "INVTYPE_LEGS", { ITEM_MOD_STRENGTH_SHORT = 10 }, MIGHT)
+local plainHead = Item(53, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 25 })
+local wHead = Item(54, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 25 }, WRATH)
+local mHead2 = Item(55, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 25 }, MIGHT)
+worn[1], worn[5], worn[7] = mHead, mChest, mLegs
+local function Lists(res) return table.concat(res.warnings, "|"), table.concat(res.perks, "|") end
+local w, p
+
+-- A plain item over a set piece breaks the set; the score is what it is without sets.
+local rb = J.Evaluate(Ctx(), plainHead)
+w, p = Lists(rb)
+assert(w == "Breaks Battlegear of Might: you wear 3 of it" and p == "", w .. "/" .. p)
+assert(rb.upgrade == 15 and math.abs(rb.upgradePct - 50) < 1e-9, "the warning does not touch the score")
+-- A piece of another set breaks this one too, and has no perk: nothing else of its set is worn.
+w, p = Lists(J.Evaluate(Ctx(), wHead))
+assert(w == "Breaks Battlegear of Might: you wear 3 of it" and p == "", w .. "/" .. p)
+-- Another piece of the same set keeps it whole: the replaced piece is not counted twice.
+local rk = J.Evaluate(Ctx(), mHead2)
+w, p = Lists(rk)
+assert(w == "" and p == "Battlegear of Might: 3 of it worn with this", w .. "/" .. p)
+assert(rk.upgrade == 15 and rk.upgradePct == rb.upgradePct, "the perk does not touch the score")
+-- A set piece into an empty slot adds to the count.
+local mNeck = Item(56, "INVTYPE_NECK", { ITEM_MOD_STRENGTH_SHORT = 5 }, MIGHT)
+w, p = Lists(J.Evaluate(Ctx(), mNeck))
+assert(w == "" and p == "Battlegear of Might: 4 of it worn with this", w .. "/" .. p)
+-- One worn piece is no set to break, and the first piece of a set is no perk.
+worn[5], worn[7] = nil, nil
+w, p = Lists(J.Evaluate(Ctx(), plainHead))
+assert(w == "" and p == "", "a lone piece has no bonus to lose: " .. w)
+w, p = Lists(J.Evaluate(Ctx(), mHead2))
+assert(w == "" and p == "", "replacing the only piece with another leaves one: " .. p)
+-- Sets the game could not name.
+local anonHead = Item(57, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 }, { setID = 300 })
+local anonChest = Item(58, "INVTYPE_CHEST", { ITEM_MOD_STRENGTH_SHORT = 10 }, { setID = 300 })
+local anonLegs = Item(59, "INVTYPE_LEGS", { ITEM_MOD_STRENGTH_SHORT = 10 }, { setID = 300 })
+worn[1], worn[5] = anonHead, anonChest
+w, p = Lists(J.Evaluate(Ctx(), plainHead))
+assert(w == "Breaks a set: you wear 2 pieces" and p == "", w)
+w, p = Lists(J.Evaluate(Ctx(), anonLegs))
+assert(w == "" and p == "A set: 3 pieces worn with this", p)
+-- A set of zero is no set.
+local zeroHead = Item(60, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 }, { setID = 0 })
+local zeroChest = Item(61, "INVTYPE_CHEST", { ITEM_MOD_STRENGTH_SHORT = 10 }, { setID = 0 })
+worn[1], worn[5] = zeroHead, zeroChest
+w, p = Lists(J.Evaluate(Ctx(), plainHead))
+assert(w == "" and p == "", "set 0: " .. w)
+-- A very long set name still fits one line, and is not cut inside a character.
+local long = { setID = 400, setName = ("\195\169"):rep(60) }
+worn[1], worn[5] = Item(62, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 }, long), Item(63, "INVTYPE_CHEST", { ITEM_MOD_STRENGTH_SHORT = 10 }, long)
+local rl = J.Evaluate(Ctx(), plainHead)
+assert(#rl.warnings == 1 and #rl.warnings[1] < 70, "long names are cut: " .. #rl.warnings[1])
+assert(rl.warnings[1]:match("^Breaks (.-)%.%.%.: you wear 2 of it$"):gsub("\195\169", "") == "", "cut between characters")
+local rlp = J.Evaluate(Ctx(), Item(64, "INVTYPE_LEGS", { ITEM_MOD_STRENGTH_SHORT = 10 }, long))
+assert(#rlp.perks == 1 and #rlp.perks[1] < 70)
+
+-- Enchants: the second field of the worn item's string.
+for k in pairs(worn) do worn[k] = nil end
+local function Enchanted(id, enchant, loc, stats)
+    local link = ("|cff1eff00|Hitem:%d:%s:::::::60|h[Item %d]|h|r"):format(id, enchant, id)
+    items[link] = { stats = stats, info = { itemID = id, classID = loc:find("WEAPON") and 2 or 4, subClassID = 0, equipLoc = loc } }
+    return link
+end
+worn[1] = Enchanted(70, "1503", "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 })
+local re = J.Evaluate(Ctx(), plainHead)
+w, p = Lists(re)
+assert(w == "Your head is enchanted; the enchant is lost" and p == "", w)
+assert(re.upgrade == 15 and math.abs(re.upgradePct - 150) < 1e-9, "the enchant is not priced")
+worn[1] = Enchanted(71, "0", "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 })
+assert(#J.Evaluate(Ctx(), plainHead).warnings == 0, "enchant 0 is no enchant")
+worn[1] = Item(72, "INVTYPE_HEAD", { ITEM_MOD_STRENGTH_SHORT = 10 })
+assert(#J.Evaluate(Ctx(), plainHead).warnings == 0, "an empty field is no enchant")
+-- Only the item that comes off counts: the kept ring's enchant is safe.
+worn[1] = nil
+worn[11] = Enchanted(73, "2564", "INVTYPE_FINGER", { ITEM_MOD_STRENGTH_SHORT = 30 })
+worn[12] = Item(74, "INVTYPE_FINGER", { ITEM_MOD_STRENGTH_SHORT = 10 })
+local midRing = Item(75, "INVTYPE_FINGER", { ITEM_MOD_STRENGTH_SHORT = 20 })
+local rg = J.Evaluate(Ctx(), midRing)
+assert(rg.slot == 12 and #rg.warnings == 0, "the enchanted ring stays on")
+worn[11], worn[12] = worn[12], worn[11]
+rg = J.Evaluate(Ctx(), midRing)
+assert(rg.slot == 11 and #rg.warnings == 0, "wherever it sits")
+worn[11], worn[12] = nil, nil
+-- A two-hander over two enchanted weapons: one warning, naming the main hand.
+worn[16] = Enchanted(76, "1900", "INVTYPE_WEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 })
+worn[17] = Enchanted(77, "1900", "INVTYPE_WEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 3 })
+local big = Item(78, "INVTYPE_2HWEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 12 })
+local rt = J.Evaluate(Ctx(), big)
+w = Lists(rt)
+assert(w == "Your main hand is enchanted; the enchant is lost" and rt.upgrade == 40 and rt.note == "Also takes off your off hand", w)
+-- Only the off hand enchanted: it is the one named.
+worn[16] = Item(79, "INVTYPE_WEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 })
+assert(Lists(J.Evaluate(Ctx(), big)) == "Your off hand is enchanted; the enchant is lost")
+-- A set break and an enchant together are two warnings.
+for k in pairs(worn) do worn[k] = nil end
+local eMight = "|cff1eff00|Hitem:50:1503:::::::60|h[Item 50]|h|r"
+items[eMight] = items[mHead]
+worn[1], worn[5] = eMight, mChest
+w = Lists(J.Evaluate(Ctx(), plainHead))
+assert(w == "Breaks Battlegear of Might: you wear 2 of it|Your head is enchanted; the enchant is lost", w)
+-- The item already worn carries empty lists, not nil.
+local worn1 = J.Evaluate(Ctx(), eMight)
+assert(worn1.equipped and type(worn1.warnings) == "table" and #worn1.warnings == 0 and type(worn1.perks) == "table" and #worn1.perks == 0)
+assert(J.EnchantID("item:5:12:3") == 12 and J.EnchantID("item:5::3") == nil and J.EnchantID(nil) == nil)
+
 -- A naked character: percent is capped rather than infinite.
 for k in pairs(worn) do worn[k] = nil end
 local naked = J.Evaluate(Ctx(), head2)

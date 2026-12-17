@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.27.0
+
+### Added
+- **Gear Advisor lists every source of upgrades.** Next to the auction listings, the window now lists gear your professions can make and gear you already own. Crafted gear shows what the materials cost and, for a recipe you have not learned, where it comes from; recipes your other characters know are listed too. Owned gear is what sits in your bags, in your bank, or unbound on another character. Buttons at the top narrow the list to **All**, **Auction**, **Craft** or **Owned**. The button on the detail pane fits the source: **Find** searches the auction house, **Recipes** opens the Professions window, **Equip** puts the item on.
+- **Equip upgrades.** A button in the Gear Advisor window puts on every upgrade already in your bags: the best item for each slot, both rings and both trinkets, and a two-hander only when it beats a main hand and an off hand together. It never runs in combat.
+- **Best quest reward.** When a quest offers a choice of rewards, the one that helps your character most is marked "Best" with its percent, and other upgrades show theirs. Tempus never picks a reward for you. Turn it off under Convenience > Gear scores.
+- **Sets and enchants in gear scores.** Item tooltips and the Gear Advisor detail pane now warn when an item would break a set you wear or replace an enchanted item, and say when it adds to a set. The percent itself does not change: Tempus puts no value on set bonuses or enchants.
+
+### Changed
+- **Gear Advisor loads item data once.** Each item is asked for once instead of on every refresh, an item that has loaded is remembered for the session, and an item the game cannot load is no longer waited for. The list is no longer worked out again each time an unrelated item loads somewhere in the game.
+
+### Fixed
+- **Gear Advisor's footer stays inside the window.** The line under the list is shorter and wraps onto a second line, and the loading status has its own place above the detail pane.
+
 ## 2.26.0
 
 ### Added

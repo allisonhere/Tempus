@@ -20,6 +20,8 @@ function TT.SlotName(slot)
 end
 
 local GRAY = { 0.6, 0.62, 0.68 }
+local AMBER = { 1, 0.75, 0.2 }
+local GREEN = { 0.4, 0.95, 0.5 }
 
 local function Readable(v) return not (T.issecret and T.issecret(v)) end
 local function Num(v) return type(v) == "number" and v == v and Readable(v) end
@@ -31,6 +33,14 @@ local function Enabled(key)
     local db = Settings()
     if not (db and db[key]) then return false end
     return not (T.ModuleEnabled and not T:ModuleEnabled("gearjudge"))
+end
+
+-- The judge's warnings (amber) and perks (green): facts the percent does not price.
+local function AddNotes(extras, list, color)
+    if type(list) ~= "table" then return end
+    for _, text in ipairs(list) do
+        if type(text) == "string" and text ~= "" then extras[#extras + 1] = { text, color[1], color[2], color[3] } end
+    end
 end
 
 -- Where the item goes, when that is not the obvious first slot: "Off hand", "Main hand + Off hand".
@@ -57,6 +67,8 @@ function TT.Line(result)
     if tail then left = left .. " (" .. tail .. ")" end
     local r, g, b = J.PercentColor(pct)
     local extras = {}
+    AddNotes(extras, result.warnings, AMBER)
+    AddNotes(extras, result.perks, GREEN)
     if type(result.note) == "string" and result.note ~= "" then
         extras[#extras + 1] = { result.note, GRAY[1], GRAY[2], GRAY[3] }
     end

@@ -47,6 +47,87 @@ function J.ItemString(link)
     return link:match("item:[%-%d:]*") or nil
 end
 
+-- The enchant on a link: the second field of its item string (item:ID:ENCHANT:...). nil when there is none.
+function J.EnchantID(link)
+    if type(link) ~= "string" then return nil end
+    local enchant = tonumber(link:match("item:%-?%d+:(%d+)"))
+    if enchant and enchant ~= 0 then return enchant end
+    return nil
+end
+
+local SLOT_NAMES = {
+    [1] = "Head", [2] = "Neck", [3] = "Shoulders", [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet",
+    [9] = "Wrists", [10] = "Hands", [11] = "Ring", [12] = "Ring", [13] = "Trinket", [14] = "Trinket",
+    [15] = "Back", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged",
+}
+
+-- Warnings and perks are one tooltip line each, so a long set name is cut rather than wrapped. The cut
+-- never lands inside a multi-byte character.
+local MAX_SET_NAME = 40
+local function SetName(info)
+    local name = info.setName
+    if type(name) ~= "string" or name == "" then return nil end
+    if #name <= MAX_SET_NAME then return name end
+    local cut = MAX_SET_NAME - 3
+    while cut > 0 do
+        local nextByte = name:byte(cut + 1)
+        if nextByte < 128 or nextByte >= 192 then break end
+        cut = cut - 1
+    end
+    return name:sub(1, cut) .. "..."
+end
+
+local function SetOf(info)
+    local id = info and info.setID
+    if isNumber(id) and id ~= 0 then return id end
+    return nil
+end
+
+-- Facts the score does not price: set bonuses and enchants. They are reported, never valued, so the
+-- percent stays an honest sum of stats. `replaces` is the chosen option's slots.
+local function Extras(info, worn, replaces)
+    local warnings, perks = {}, {}
+    local count = {}
+    for _, slot in ipairs(J.WORN_SLOTS) do
+        local set = worn[slot] and SetOf(worn[slot].info)
+        if set then count[set] = (count[set] or 0) + 1 end
+    end
+    local newSet = SetOf(info)
+    local others = newSet and count[newSet] or 0   -- pieces of the new item's set that stay on
+    local broken, enchantedSlot = {}, nil
+    for _, slot in ipairs(replaces) do
+        local w = worn[slot]
+        if w then
+            local set = SetOf(w.info)
+            if set and set == newSet then
+                others = others - 1
+            elseif set and count[set] >= 2 and not broken[set] then
+                broken[set] = true   -- a two-hander taking off two pieces of one set is one warning
+                local name = SetName(w.info)
+                if name then
+                    warnings[#warnings + 1] = ("Breaks %s: you wear %d of it"):format(name, count[set])
+                else
+                    warnings[#warnings + 1] = ("Breaks a set: you wear %d pieces"):format(count[set])
+                end
+            end
+            if not enchantedSlot and J.EnchantID(w.link) then enchantedSlot = slot end
+        end
+    end
+    if enchantedSlot then
+        warnings[#warnings + 1] = ("Your %s is enchanted; the enchant is lost"):format(
+            (SLOT_NAMES[enchantedSlot] or "item"):lower())
+    end
+    if newSet and others >= 1 then
+        local name = SetName(info)
+        if name then
+            perks[#perks + 1] = ("%s: %d of it worn with this"):format(name, others + 1)
+        else
+            perks[#perks + 1] = ("A set: %d pieces worn with this"):format(others + 1)
+        end
+    end
+    return warnings, perks
+end
+
 local function SameItem(a, b)
     local x, y = J.ItemString(a), J.ItemString(b)
     return x ~= nil and x == y
@@ -77,7 +158,8 @@ end
 --   ready, class, level, role (code), roleLabel, tank (bool: a shield tank), weights (stat -> weight), dual (bool)
 --   worn(slot) -> link or nil
 --   stats(link) -> { ITEM_MOD_* = amount } or nil when the item is not loaded yet
---   info(link) -> { itemID, classID, subClassID, equipLoc, minLevel, unique } or nil when not loaded yet
+--   info(link) -> { itemID, classID, subClassID, equipLoc, minLevel, unique, setID, setName } or nil when
+--                 not loaded yet (setID and setName only for set pieces; setName may be missing)
 --   canUse(info) -> bool   (armor and weapon types; level is reported, not enforced)
 -- Returns a result table, or nil and a reason from J.REASONS.
 function J.Evaluate(ctx, link)
@@ -125,6 +207,7 @@ function J.Evaluate(ctx, link)
                     equippedLink = worn[slot].link, slot = slot, equipped = true, spec = ctx.role, specName = ctx.roleLabel,
                     characterScore = characterScore, newCharacterScore = characterScore, itemID = info.itemID,
                     equippedItemID = info.itemID, replaces = { slot }, parts = {}, unscored = {}, estimate = true,
+                    warnings = {}, perks = {},
                 }
             end
         end
@@ -195,12 +278,14 @@ function J.Evaluate(ctx, link)
     local requiredLevel
     if isNumber(info.minLevel) and isNumber(ctx.level) and info.minLevel > ctx.level then requiredLevel = info.minLevel end
 
+    local warnings, perks = Extras(info, worn, best.option.replaces)
+
     return {
         status = "OK", upgradePct = pct, upgrade = best.delta, itemScore = itemScore, equippedScore = best.old,
         equippedLink = top and top.link, slot = best.option.replaces[1], equipped = false, spec = ctx.role, specName = ctx.roleLabel,
         characterScore = characterScore, newCharacterScore = characterScore + best.delta, itemID = info.itemID,
         equippedItemID = equippedItemID, replaces = best.option.replaces, parts = parts, unscored = unscored,
-        note = note, requiredLevel = requiredLevel, estimate = true,
+        note = note, requiredLevel = requiredLevel, estimate = true, warnings = warnings, perks = perks,
     }
 end
 

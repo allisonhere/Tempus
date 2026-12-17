@@ -124,6 +124,12 @@ local LAST_CUSTOM = { "ammo", "reagent", "gathering", "wtd" }
 local lastRank = {}
 for rank, name in ipairs(LAST_CUSTOM) do lastRank["custom:" .. name] = rank end
 local function CustomRank(key) return lastRank[key:lower()] end
+-- Rank of the item's trailing custom category, or nil.
+local function TailRank(item, customItems)
+    local custom = customItems and item.itemID and customItems[item.itemID]
+    if not custom or item.category == "QUEST" then return nil end
+    return CustomRank("custom:" .. custom)
+end
 local function CategoryFor(item, customItems)
     local custom = customItems and item.itemID and customItems[item.itemID]
     if custom and item.category ~= "QUEST" then return "CUSTOM:" .. custom, custom end
@@ -153,6 +159,23 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
         table.sort(occupied, Before)
         items = occupied
         for _, item in ipairs(empty) do items[#items + 1] = item end
+    end
+    if mode == "GRID" and opts.customItems then
+        -- Trailing custom categories go to the bottom of the grid, in LAST_CUSTOM order, with the
+        -- rest keeping their slot (or sorted) order.
+        local head, tail = {}, {}
+        for _, item in ipairs(items) do
+            local rank = TailRank(item, opts.customItems)
+            if rank then tail[#tail + 1] = { item = item, rank = rank, index = #tail } else head[#head + 1] = item end
+        end
+        if #tail > 0 then
+            table.sort(tail, function(a, b)
+                if a.rank ~= b.rank then return a.rank < b.rank end
+                return a.index < b.index
+            end)
+            for _, entry in ipairs(tail) do head[#head + 1] = entry.item end
+            items = head
+        end
     end
     for _, item in ipairs(items) do
         local key, label = "GRID", nil

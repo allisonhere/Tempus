@@ -361,8 +361,9 @@ function B:ProjectOptions(storage)
     return {
         filter = self.filter[storage],
         container = storage == "CARRIED" and self.bagFilter or storage == "BANK" and self.bankBagFilter or nil,
-        -- Grid view always shows the real bag slots, so dragging one item onto another
-        -- visibly swaps them; only Sections view sorts its display.
+        -- Grid view keeps the real bag slots, so dragging one item onto another visibly swaps
+        -- them (only the ammo, reagent, gathering and WTD custom categories move to the bottom);
+        -- only Sections view sorts its display.
         sort = self.db.sortItems and self.db.mode ~= "GRID",
         customItems = self:CustomItems(),
         collapsed = self:Collapsed(),

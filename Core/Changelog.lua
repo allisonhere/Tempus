@@ -1,6 +1,12 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.27.0", sections = {
+        { title = "Changed", items = {
+            { 0, "|cffffffffProfessions is part of the Tempus window.|r The planner no longer opens a window of its own: it is the |cffffffffPlanner & guide|r page of the Professions section, and |cff9fd6ff/tempus prof|r opens the Tempus window on it. Your professions run along the top as chips, with skill and a |cffffffffTrain|r mark, and the plan, guide, recipes and shopping tabs sit under them. The trainer reminder switch moved to a |cffffffffReminders|r page beside it." },
+            { 0, "|cffffffffGear Advisor has its own sidebar entry.|r Convenience > Gear Advisor holds the button that opens the Gear Advisor window and its settings, which used to sit at the bottom of the Gear Report page. Gear Advisor itself stays a separate window, so it can sit beside the auction house." },
+        } },
+    } },
     { version = "2.26.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffGear scores everywhere.|r A new Gear scores module (Convenience > Gear scores) adds a line to item tooltips showing how much the item would improve your whole character for the build Gear Advisor judges you as, for example |cff9fd6ff+4.2%|r in green or |cff9fd6ff-1.3%|r in red. It picks the slot the item would really take: the weaker ring or trinket, the off hand, or both hands for a two-hander, and a shield tank is never told a two-hander helps. Items you cannot wear show nothing, items you wear say so, and an item the game has not loaded yet fills in a moment later. If Sharpie's Gear Judge is installed, its percent is listed beneath as a second opinion. The percent also appears beside the item on group loot roll windows." },

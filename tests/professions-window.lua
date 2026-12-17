@@ -15,6 +15,15 @@ local function Widget(kind, parent)
     function methods.Show(self) self.shown = true end
     function methods.Hide(self) self.shown = false end
     function methods.IsShown(self) return self.shown end
+    function methods.IsVisible(self)
+        local w = self
+        while w do
+            if not w.shown then return false end
+            w = w.parent
+        end
+        return true
+    end
+    function methods.SetParent(self, parent) self.parent = parent end
     function methods.SetScript(self, name, fn) self.scripts[name] = fn end
     function methods.HookScript(self, name, fn) self.scripts["hook" .. name] = fn end
     function methods.SetTexture(self, texture) self.texture = texture end
@@ -71,6 +80,7 @@ T.Style = {
     StatusBar = function(parent) return Widget("StatusBar", parent) end,
 }
 T.UI = {
+    FILL_W = 618, FILL_H = 526,
     FlatButton = function(parent, label, _, _, onClick)
         local b = Widget("Button", parent)
         b.text = Widget("FontString", b)
@@ -84,6 +94,33 @@ T.UI = {
     W = { Button = function() end },
 }
 T.Shopping = { db = {}, Add = function(_, id, need) shopped[#shopped + 1] = { id = id, need = need }; return {} end }
+-- The Tempus window: opening a page builds it once (the panel fills it), shows it and redraws its widgets.
+local pageFrame = Widget("Frame", UIParent)
+pageFrame.shown = false
+local optionsPage
+local fakePage = {}
+function fakePage.Fill(_, widget, label)
+    widget:SetParent(pageFrame)
+    fakePage.filled, fakePage.label = widget, label
+    return widget
+end
+T.Options = {
+    Open = function(_, key)
+        local def
+        for _, d in ipairs(pages) do if d.key == key then def = d end end
+        assert(def, "no settings page called " .. tostring(key))
+        optionsPage = key
+        if not fakePage.filled then def.build(fakePage) end
+        local was = pageFrame.shown
+        pageFrame.shown = true
+        local panel = fakePage.filled
+        if not was and panel.scripts.OnShow then panel.scripts.OnShow(panel) end
+        panel.Refresh()
+    end,
+    Toggle = function()
+        if pageFrame.shown then pageFrame.shown = false else T.Options:Open(optionsPage) end
+    end,
+}
 TempusDB = {}
 
 -- The game: Engineering read (three learned recipes, two not learned), Mining never read.
@@ -153,16 +190,20 @@ end
 local function Has(needle, why) assert(Find(needle), (why or "") .. " missing: " .. needle) end
 local function Lacks(needle, why) assert(not Find(needle), (why or "") .. " should be gone: " .. needle) end
 
--- Opening reads the game's list and shows the first profession on the Plan tab.
+-- Opening goes to the Professions page of the Tempus window, which the panel fills. Coming into view reads the
+-- game's list; the first profession shows on the Plan tab.
 Win.Open()
 local f = Win.frame
-assert(f and f.shown and UISpecialFrames[1] == "TempusProfessionsFrame", "Escape closes it")
-assert(TempusDB.professionData["Tester - Realm"].Engineering, "opening reads what the game is listing")
+assert(f and optionsPage == "planner" and fakePage.filled == f and f.parent == pageFrame, "the panel is the Professions page")
+assert(f:IsVisible() and #UISpecialFrames == 0, "no window of its own")
+assert(fakePage.label:find("Professions", 1, true) and fakePage.label:find("guide", 1, true), "the settings search can find it")
+assert(TempusDB.professionData["Tester - Realm"].Engineering, "coming into view reads what the game is listing")
 assert(T.db.professions.profession == "Engineering")
-Has("Tempus Professions")
-Has("Apprentice  ·  62 / 75", "rail card")
-Has("Apprentice  ·  50 / 75", "the unread profession is on the rail too")
-Has("Train", "both can learn Journeyman")
+-- A chip per profession along the top, read or not, with who can train.
+Has("62 / 75  |cffffd24cTrain|r", "the picked profession's chip")
+Has("50 / 75  |cffffd24cTrain|r", "the unread profession has a chip too")
+assert(#f.cards == 2 and f.cards[1].selected and not f.cards[2].selected and f.cards[2].tip:find("A trainer can teach you Journeyman now", 1, true))
+f.cards[2].scripts.OnEnter(f.cards[2]); f.cards[2].scripts.OnLeave(f.cards[2])
 Has("13 points to the cap", "header")
 assert(f.tabs.plan.active and not f.tabs.guide.active)
 
@@ -405,12 +446,13 @@ Win.SetTab("guide")
 Has("Train this rank to go on")
 profs[1][3] = 62
 Win.Toggle()
-assert(not f.shown)
+assert(not pageFrame.shown, "/tempus prof closes the Tempus window while the page is showing")
 timers = {}
 Win.Queue()
 assert(#timers == 0)
+Win.Refresh()
 Win.Toggle()
-assert(f.shown)
+assert(pageFrame.shown and optionsPage == "planner" and f:IsVisible())
 
 -- A character with no professions.
 function GetProfessions() return nil end
@@ -422,9 +464,9 @@ Win.Refresh()
 Lacks("This character has no professions yet.")
 
 -- The command opens on a profession and a level.
-f:Hide()
+pageFrame.shown = false
 T.Professions.Module.Command("min")
-assert(f.shown and T.db.professions.profession == "Mining")
+assert(pageFrame.shown and T.db.professions.profession == "Mining")
 T.Professions.Module.Command("eng 70")
 assert(T.db.professions.profession == "Engineering" and T.db.professions.target == 70 and Win.model.plan.reached == 70)
 

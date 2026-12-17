@@ -57,6 +57,7 @@ T.Market = { Quote = function(_, link, id) if id == 4306 then return { price = 7
 
 assert(loadfile("Modules/Professions/Planner.lua"))("Tempus", T)
 assert(loadfile("Modules/Professions/Scan.lua"))("Tempus", T)
+T.Professions.Window = { PAGE = "planner" }      -- the window file loads before the module in the TOC
 assert(loadfile("Modules/Professions/Module.lua"))("Tempus", T)
 local Scan, PM = T.Professions.Scan, T.Professions.Module
 
@@ -196,5 +197,12 @@ local sections = {}
 for _, p in ipairs(pages) do sections[p.section] = true end
 assert(sections.professions and not sections.convenience)
 assert(modules.professions and modules.professions.defaults.reminders == true)
-assert(#pages == 1, "one page: the window holds the rest")
+assert(#pages == 2 and pages[1].def.key == "planner" and pages[2].def.key == "profession_options", "the planner page and its options")
+-- The planner page is the panel and nothing else; the reminder switch lives on the second page.
+local filled, checks = nil, {}
+T.Professions.Window.Panel = function() return "panel" end
+pages[1].def.build({ Fill = function(_, widget, label) filled = { widget, label } end })
+assert(filled and filled[1] == "panel" and filled[2]:find("Professions", 1, true), "the page is filled with the panel")
+pages[2].def.build(setmetatable({ Check = function(_, _, key) checks[#checks + 1] = key end }, { __index = function() return function() end end }))
+assert(#checks == 1 and checks[1] == "reminders")
 print("PASS: professions scan and module")

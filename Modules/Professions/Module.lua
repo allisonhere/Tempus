@@ -90,11 +90,16 @@ function PM.Changed()
     T.Professions.Window.Queue()
 end
 
-T:RegisterPage("professions", { key = "planner", label = "Planner & guide", order = 1, build = function(p)
+-- The planner is the page: every profession along the top, then the plan, guide, recipes and shopping list.
+T:RegisterPage("professions", { key = T.Professions.Window.PAGE, label = "Planner & guide", order = 1, build = function(p)
+    p:Fill(T.Professions.Window.Panel(), "Professions planner: leveling plan, guide, recipes, shopping list, trainers")
+end })
+
+T:RegisterPage("professions", { key = "profession_options", label = "Reminders", order = 2, build = function(p)
     local cfg = function() return T.db.professions end
-    p:Section("Professions window", "Every profession at a glance, with four tabs for the one you pick. Plan is the cheapest way to level from the recipes you know, with suggestions for what to do next. Guide is the road to 300, rank by rank. Recipes lists what gives skill-ups, what each craft costs and where the recipes you have not learned come from. Shopping totals the materials and can send them to your shopping list.")
-    p:Add(T.UI.W.Button("Open Professions", function() T.Professions.Window.Open() end, "Also /tempus prof, or /tempus prof engineering 150 to open on a profession and a level.", 200))
+    p:Section("Trainer reminders", "Tempus watches your profession skills and tells you when a trainer has a new rank for you.")
     p:Check(cfg, "reminders", "Remind me to visit a trainer", "When your skill is high enough to learn the next rank (Journeyman at 50, Expert at 125, Artisan at 200), Tempus says so in chat once per session.")
+    p:Section("How the planner works", "The Planner & guide page holds every profession you have. /tempus prof opens it, and /tempus prof engineering 150 opens it on a profession and a level to plan to.")
     p:Paragraph("Tempus reads a profession's recipes each time its window opens, so open each one once. Costs come from your last auction scan (Convenience > Gear Report), or about four times a vendor's buyback price for vendor goods, less what the finished items resell for.")
     p:Paragraph("The plan is an estimate. The game shows the color of a recipe now, not the colors ahead, and does not publish skill-up chances, so Tempus uses the usual figures (orange always, yellow about three times in four, green about one in four).")
 end })

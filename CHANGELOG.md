@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.27.0
+
+### Changed
+- **Professions is part of the Tempus window.** The planner no longer opens a window of its own: it is the **Planner & guide** page of the Professions section, and `/tempus prof` opens the Tempus window on it. Your professions run along the top as chips, with skill and a **Train** mark, and the plan, guide, recipes and shopping tabs sit under them. The trainer reminder switch moved to a **Reminders** page beside it.
+- **Gear Advisor has its own sidebar entry.** Convenience > Gear Advisor holds the button that opens the Gear Advisor window and its settings, which used to sit at the bottom of the Gear Report page. Gear Advisor itself stays a separate window, so it can sit beside the auction house.
+
 ## 2.26.0
 
 ### Added

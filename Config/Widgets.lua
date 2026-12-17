@@ -703,6 +703,20 @@ function Page:Tips(list)
     end
 end
 
+-- A tool that is the whole page (the Professions planner) rather than a list of settings: pinned to the top
+-- of the page, a page wide and exactly as tall as the window shows, so the window never scrolls around a
+-- panel that scrolls its own list. `label` is what the settings search finds it by.
+UI.FILL_W, UI.FILL_H = CONTENT_W - 20 - 12, UI.WIN_H - 66 - 8
+function Page:Fill(widget, label)
+    widget:SetParent(self.frame)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 12, -4)
+    self.widgets[#self.widgets + 1] = widget
+    if label then self.searchEntries[#self.searchEntries + 1] = { label = label, text = label, y = 0, widget = widget } end
+    self.y = 16 - UI.FILL_H        -- Finish adds 20: the page ends just below the panel
+    return widget
+end
+
 function Page:Finish()
     self:Newline()
     self.frame:SetHeight(-self.y + 20)

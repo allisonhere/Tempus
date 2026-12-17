@@ -8,12 +8,12 @@ Bags.Inventory = I
 
 local CATEGORY_ORDER = {
     "QUEST", "EQUIPMENT", "CONSUMABLE", "TRADE_GOODS", "RECIPE",
-    "CONTAINER", "KEY", "JUNK", "MISCELLANEOUS", "EMPTY",
+    "CONTAINER", "KEY", "JUNK", "MISCELLANEOUS", "AMMO", "EMPTY",
 }
 I.categories = {
     QUEST = "Quest", EQUIPMENT = "Equipment", CONSUMABLE = "Consumables",
     TRADE_GOODS = "Trade Goods", RECIPE = "Recipes", CONTAINER = "Containers",
-    KEY = "Keys", JUNK = "Junk", MISCELLANEOUS = "Miscellaneous", EMPTY = "Empty",
+    KEY = "Keys", JUNK = "Junk", MISCELLANEOUS = "Miscellaneous", AMMO = "Ammo", EMPTY = "Empty",
 }
 
 function I.Key(location)
@@ -31,7 +31,8 @@ function I.Category(item)
     local class = item.classID
     if class == 2 or class == 4 or class == 11 then return "EQUIPMENT" end
     if class == 0 then return "CONSUMABLE" end
-    if class == 3 or class == 5 or class == 6 or class == 7 or class == 8 then return "TRADE_GOODS" end
+    if class == 6 then return "AMMO" end
+    if class == 3 or class == 5 or class == 7 or class == 8 then return "TRADE_GOODS" end
     if class == 9 then return "RECIPE" end
     if class == 1 then return "CONTAINER" end
     if class == 13 then return "KEY" end
@@ -91,7 +92,7 @@ I.filters = {
     { key = "ALL", label = "All" },
     { key = "GEAR", label = "Gear", categories = { EQUIPMENT = true } },
     { key = "CONSUMABLE", label = "Consumables", categories = { CONSUMABLE = true } },
-    { key = "TRADES", label = "Trades", categories = { TRADE_GOODS = true, RECIPE = true } },
+    { key = "TRADES", label = "Trades", categories = { TRADE_GOODS = true, RECIPE = true, AMMO = true } },
     { key = "QUEST", label = "Quest", categories = { QUEST = true } },
     { key = "JUNK", label = "Junk", categories = { JUNK = true } },
 }
@@ -124,11 +125,12 @@ local LAST_CUSTOM = { "ammo", "reagent", "gathering", "wtd" }
 local lastRank = {}
 for rank, name in ipairs(LAST_CUSTOM) do lastRank["custom:" .. name] = rank end
 local function CustomRank(key) return lastRank[key:lower()] end
--- Rank of the item's trailing custom category, or nil.
+-- Rank of the item's place in the trailing block (real ammo counts as "ammo" unless you gave it
+-- another custom category), or nil.
 local function TailRank(item, customItems)
     local custom = customItems and item.itemID and customItems[item.itemID]
-    if not custom or item.category == "QUEST" then return nil end
-    return CustomRank("custom:" .. custom)
+    if custom and item.category ~= "QUEST" then return CustomRank("custom:" .. custom) end
+    if item.category == "AMMO" then return 1 end
 end
 local function CategoryFor(item, customItems)
     local custom = customItems and item.itemID and customItems[item.itemID]
@@ -161,7 +163,7 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
         for _, item in ipairs(empty) do items[#items + 1] = item end
     end
     local isTail
-    if mode == "GRID" and opts.customItems then
+    if mode == "GRID" then
         -- Trailing custom categories form their own block under the grid, in LAST_CUSTOM order, with
         -- the rest keeping their slot (or sorted) order.
         local head, tail = {}, {}

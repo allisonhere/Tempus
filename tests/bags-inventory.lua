@@ -93,6 +93,13 @@ do
     local quest = I.Project(snap, "CATEGORIES", "", false, { customItems = { [4] = "Fishing" } })
     assert(quest.sections[1].keys[1] == "CARRIED:1:1", "custom item moves out of its built-in category")
 
+    local tail = I.Project(snap, "CATEGORIES", "", false, { customItems = {
+        [1] = "WTD", [2] = "Gathering", [3] = "reagent", [4] = "Ammo", [6] = "Fishing" } })
+    local tailOrder = {}
+    for _, section in ipairs(tail.sections) do tailOrder[#tailOrder + 1] = section.key end
+    assert(table.concat(tailOrder, ",") == "CUSTOM:Fishing,RECIPE,JUNK,CUSTOM:Ammo,CUSTOM:reagent,CUSTOM:Gathering,CUSTOM:WTD",
+        "ammo, reagent, gathering and wtd sort last, in that order, after built-ins")
+
     local folded = I.Project(snap, "CATEGORIES", "", false, { collapsed = { EQUIPMENT = true } })
     local equipment
     for _, section in ipairs(folded.sections) do if section.key == "EQUIPMENT" then equipment = section end end

@@ -118,6 +118,12 @@ I.Before = Before
 
 -- Custom categories: customItems maps itemID -> category name. They sort between Quest and the
 -- built-in categories, alphabetically, and only claim items the built-ins would not call quest or empty.
+-- The exceptions are the bulk-storage names in LAST_CUSTOM (matched without case): those sort in that
+-- order after Miscellaneous, just before Empty.
+local LAST_CUSTOM = { "ammo", "reagent", "gathering", "wtd" }
+local lastRank = {}
+for rank, name in ipairs(LAST_CUSTOM) do lastRank["custom:" .. name] = rank end
+local function CustomRank(key) return lastRank[key:lower()] end
 local function CategoryFor(item, customItems)
     local custom = customItems and item.itemID and customItems[item.itemID]
     if custom and item.category ~= "QUEST" then return "CUSTOM:" .. custom, custom end
@@ -163,10 +169,20 @@ function I.Project(snapshot, mode, query, showEmpty, opts)
     end
     if mode == "CATEGORIES" then
         table.sort(customKeys)
+        local front, back = {}, {}
+        for _, key in ipairs(customKeys) do
+            if CustomRank(key) then back[#back + 1] = key else front[#front + 1] = key end
+        end
+        table.sort(back, function(a, b)
+            local ra, rb = CustomRank(a), CustomRank(b)
+            if ra ~= rb then return ra < rb end
+            return a < b
+        end)
         local order = {}
         for _, key in ipairs(CATEGORY_ORDER) do
+            if key == "EMPTY" then for _, custom in ipairs(back) do order[#order + 1] = custom end end
             order[#order + 1] = key
-            if key == "QUEST" then for _, custom in ipairs(customKeys) do order[#order + 1] = custom end end
+            if key == "QUEST" then for _, custom in ipairs(front) do order[#order + 1] = custom end end
         end
         for _, key in ipairs(order) do
             local keys = groups[key]

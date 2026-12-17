@@ -260,3 +260,22 @@ for _,r in ipairs(O.searchResults) do assert(r.page~="plugged","disabled plugin 
 O:Select("plugged")
 assert(O.current~="plugged","disabled plugin pages cannot be selected")
 print("PASS: plugin pages follow the plugin switch")
+
+-- A tool that is the whole page (Page:Fill): the page is exactly the panel plus a hair, never taller than the
+-- window shows, the panel is redrawn like any widget, and the search finds it by its label.
+local tool, toolRefreshes = nil, 0
+T:RegisterPage("unitframes",{key="tool",label="Tool",build=function(p)
+    tool=CreateFrame("Frame"); tool.Refresh=function() toolRefreshes=toolRefreshes+1 end
+    assert(p:Fill(tool,"Planner tool panel")==tool)
+end})
+win.search:SetText("")
+O:Open("tool")
+local toolPage=O.pages.tool
+assert(O.current=="tool" and tool.parent==toolPage.frame and toolRefreshes>=1,"the panel sits in the page and is redrawn with it")
+assert(T.UI.FILL_W==T.UI.WIN_W-T.UI.SIDE_W-14-20-12,"a page wide")
+assert(toolPage.frame:GetHeight()==T.UI.FILL_H+4 and toolPage.frame:GetHeight()<=T.UI.WIN_H-66,"no taller than the window shows, so nothing scrolls around the panel")
+win.search:SetText("planner tool")
+local toolResult
+for _,r in ipairs(O.searchResults) do if r.page=="tool" then toolResult=r end end
+assert(toolResult and toolResult.widget==tool,"search finds the panel by its label")
+print("PASS: a panel can fill a settings page")

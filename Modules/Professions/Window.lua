@@ -1,5 +1,6 @@
--- Professions window: every profession at a glance down the left; on the right the leveling plan, the guide
--- (the road to the top rank), the recipe book and the shopping list for the one picked. /tempus prof.
+-- Professions panel, a page of the Tempus window: every profession at a glance along the top; under it the
+-- leveling plan, the guide (the road to the top rank), the recipe book and the shopping list for the one
+-- picked. /tempus prof opens the Tempus window on it.
 local _, T = ...
 local S = T.Style
 T.Professions = T.Professions or {}
@@ -7,13 +8,12 @@ local Win = {}
 T.Professions.Window = Win
 local Planner, Scan, Guides = T.Professions.Planner, T.Professions.Scan, T.Professions.Guides
 
-local W, H, RAIL_W, PAD = 900, 600, 214, 12
-local BAND_H, HEAD_H, TABS_H, FOOT_H = 32, 126, 34, 40
-local MAIN_X = RAIL_W + PAD
-local MAIN_W = W - MAIN_X - PAD
-local LIST_TOP = BAND_H + HEAD_H + TABS_H
-local LIST_H = H - LIST_TOP - FOOT_H
-local LIST_W = MAIN_W - 10                  -- the strip on the right is the scroll thumb's
+Win.PAGE = "planner"                        -- the settings page the panel fills
+local PW, PH = T.UI.FILL_W, T.UI.FILL_H     -- a whole page of the Tempus window
+local STRIP_H, HEAD_H, TABS_H, FOOT_H = 44, 90, 34, 36
+local LIST_TOP = STRIP_H + HEAD_H + TABS_H
+local LIST_H = PH - LIST_TOP - FOOT_H
+local LIST_W = PW - 10                      -- the strip on the right is the scroll thumb's
 local GROUP_LIMIT = 60                      -- rows per group in the recipe book
 local STAGE_LIMIT = 5                       -- recipes per list in a guide stage
 local NO_ICON = 134400
@@ -289,11 +289,11 @@ Make.recipe = function(parent)
     row.name:SetWordWrap(false)
     row.mid = S.Text(row, 11, S.C.muted)
     row.mid:SetPoint("LEFT", 292, 0)
-    row.mid:SetWidth(150)
+    row.mid:SetWidth(124)
     row.mid:SetWordWrap(false)
     row.right = S.Text(row, 11, S.C.muted)
     row.right:SetPoint("RIGHT", -8, 0)
-    row.right:SetWidth(190)
+    row.right:SetWidth(LIST_W - 292 - 124 - 12)
     row.right:SetJustifyH("RIGHT")
     row.right:SetWordWrap(false)
     Hoverable(row, RecipeTip, RecipeClick)
@@ -772,69 +772,75 @@ end
 local PAINT = { plan = PaintPlan, guide = PaintGuide, recipes = PaintRecipes, shopping = PaintShopping }
 
 ----------------------------------------------------------------------------------------
--- Rail and header
+-- The profession strip and the header
 ----------------------------------------------------------------------------------------
-local function RailCard(i)
+local CHIP_GAP = 6
+
+local function Chip(i)
     local f = Win.frame
-    local card = f.cards[i]
-    if card then return card end
-    card = CreateFrame("Button", nil, f)
-    card:SetSize(RAIL_W - 16, 62)
-    card:SetPoint("TOPLEFT", 8, -(BAND_H + 10 + (i - 1) * 68))
-    card.bg = S.Tex(card, "BACKGROUND", S.C.card, 4)
-    card.bg:SetAllPoints()
-    card.sel = S.Accent(S.Tex(card, "ARTWORK"), 1)
-    card.sel:SetPoint("TOPLEFT", 0, 0)
-    card.sel:SetPoint("BOTTOMLEFT", 0, 0)
-    card.sel:SetWidth(3)
-    card.icon = Icon(card, 28)
-    card.icon:SetPoint("TOPLEFT", 10, -9)
-    card.badge = S.Text(card, 10)
-    card.badge:SetPoint("TOPRIGHT", -8, -10)
-    card.badge:SetJustifyH("RIGHT")
-    card.name = S.Text(card, 12)
-    card.name:SetPoint("TOPLEFT", 46, -9)
-    card.name:SetWidth(RAIL_W - 16 - 46 - 40)
-    card.name:SetWordWrap(false)
-    card.sub = S.Text(card, 10, S.C.muted)
-    card.sub:SetPoint("TOPLEFT", 46, -25)
-    card.bar = S.StatusBar(card)
-    card.bar:SetPoint("BOTTOMLEFT", 10, 8)
-    card.bar:SetPoint("BOTTOMRIGHT", -10, 8)
-    card.bar:SetHeight(4)
-    card:SetScript("OnClick", function(c) Win.Select(c.profession) end)
-    card:SetScript("OnEnter", function(c) if not c.selected then Paint(c.bg, S.C.cardHi) end end)
-    card:SetScript("OnLeave", function(c) if not c.selected then Paint(c.bg, S.C.card) end end)
-    f.cards[i] = card
-    return card
+    local chip = f.cards[i]
+    if chip then return chip end
+    chip = CreateFrame("Button", nil, f)
+    chip.bg = S.Tex(chip, "BACKGROUND", S.C.card, 4)
+    chip.bg:SetAllPoints()
+    chip.sel = S.Accent(S.Tex(chip, "ARTWORK"), 1)
+    chip.sel:SetPoint("BOTTOMLEFT", 0, 0)
+    chip.sel:SetPoint("BOTTOMRIGHT", 0, 0)
+    chip.sel:SetHeight(2)
+    chip.icon = Icon(chip, 22)
+    chip.icon:SetPoint("LEFT", 6, 1)
+    chip.name = S.Text(chip, 11)
+    chip.name:SetPoint("TOPLEFT", 33, -5)
+    chip.name:SetWordWrap(false)
+    chip.sub = S.Text(chip, 10, S.C.muted)
+    chip.sub:SetPoint("TOPLEFT", 33, -20)
+    chip.sub:SetWordWrap(false)
+    chip:SetScript("OnClick", function(c) Win.Select(c.profession) end)
+    chip:SetScript("OnEnter", function(c)
+        if not c.selected then Paint(c.bg, S.C.cardHi) end
+        GameTooltip:SetOwner(c, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(c.profession or "", 1, 1, 1)
+        GameTooltip:AddLine(c.tip or "", S.C.muted[1] + 0.2, S.C.muted[2] + 0.2, S.C.muted[3] + 0.2, true)
+        GameTooltip:Show()
+    end)
+    chip:SetScript("OnLeave", function(c)
+        if not c.selected then Paint(c.bg, S.C.card) end
+        GameTooltip:Hide()
+    end)
+    f.cards[i] = chip
+    return chip
 end
 
-local function PaintRail(list, selected)
+-- One chip per profession, sharing the width of the panel.
+local function PaintStrip(list, selected)
     local f = Win.frame
+    local width = math.min(150, math.floor((PW - (#list - 1) * CHIP_GAP) / math.max(1, #list)))
     for i, prof in ipairs(list) do
-        local card = RailCard(i)
+        local chip = Chip(i)
         local cap = prof.max or Planner.MAX
         local rank = Planner.Rank(cap)
         local due = Planner.TrainerDue(prof.skill, cap)
-        card.profession = prof.name
-        card.selected = prof.name == selected
-        card.icon:SetTexture(prof.icon or NO_ICON)
-        card.name:SetText(prof.name)
-        card.sub:SetText(("%s  ·  %d / %d"):format(rank and rank.name or "Skill", prof.skill, cap))
-        card.bar:SetMinMaxValues(0, cap)
-        card.bar:SetValue(prof.skill)
-        local c = prof.skill >= Planner.MAX and GOOD or due and GOLD or T.accent
-        card.bar:SetStatusBarColor(c[1], c[2], c[3])
-        card.badge:SetText(prof.skill >= Planner.MAX and "Max" or due and "Train" or "")
-        Color(card.badge, prof.skill >= Planner.MAX and GOOD or GOLD)
-        card.sel:SetShown(card.selected)
-        Paint(card.bg, card.selected and S.C.cardHi or S.C.card)
-        card:Show()
+        local maxed = prof.skill >= Planner.MAX
+        chip.profession = prof.name
+        chip.selected = prof.name == selected
+        chip.tip = ("%s, %d of %d.%s"):format(rank and rank.name or "Skill", prof.skill, cap,
+            maxed and " Maxed out." or due and (" A trainer can teach you %s now."):format(due.name) or "")
+        chip:ClearAllPoints()
+        chip:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width + CHIP_GAP), 0)
+        chip:SetSize(width, STRIP_H - 8)
+        chip.name:SetWidth(width - 37)
+        chip.sub:SetWidth(width - 37)
+        chip.icon:SetTexture(prof.icon or NO_ICON)
+        chip.name:SetText(prof.name)
+        chip.sub:SetText(("%d / %d%s"):format(prof.skill, cap, maxed and "  |cff73d980Max|r" or due and "  |cffffd24cTrain|r" or ""))
+        chip.sel:SetShown(chip.selected)
+        Paint(chip.bg, chip.selected and S.C.cardHi or S.C.card)
+        chip:Show()
     end
     for i = #list + 1, #f.cards do f.cards[i]:Hide() end
 end
 
-local function X(skill) return math.max(0, math.min(1, skill / Planner.MAX)) * MAIN_W end
+local function X(skill) return math.max(0, math.min(1, skill / Planner.MAX)) * PW end
 
 local function PaintHeader(m)
     local f = Win.frame
@@ -868,7 +874,7 @@ local function PaintHeader(m)
 end
 
 ----------------------------------------------------------------------------------------
--- The window
+-- The panel
 ----------------------------------------------------------------------------------------
 local function Nudge(delta)
     local m = Win.model
@@ -880,75 +886,30 @@ local function Nudge(delta)
 end
 
 local function Build()
-    local f = CreateFrame("Frame", "TempusProfessionsFrame", UIParent)
+    local f = CreateFrame("Frame", nil, UIParent)
     Win.frame = f
-    f:SetSize(W, H)
-    f:SetFrameStrata("FULLSCREEN")      -- above the settings window, which can open it
-    if f.SetToplevel then f:SetToplevel(true) end
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(frame) frame:StartMoving() end)
-    f:SetScript("OnDragStop", function(frame)
-        frame:StopMovingOrSizing()
-        local point, _, rel, x, y = frame:GetPoint()
-        if point then DB().pos = { point, rel, x, y } end
-    end)
-    local pos = DB().pos
-    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER") end
-    if UISpecialFrames then table.insert(UISpecialFrames, "TempusProfessionsFrame") end
-    S.Backdrop(f, {})
-    S.FadeIn(f)
-    f:Hide()
-
-    f.band = S.Tex(f, "BACKGROUND", { 1, 1, 1, 0.04 }, 3)
-    f.band:SetPoint("TOPLEFT", 1, -1)
-    f.band:SetPoint("TOPRIGHT", -1, -1)
-    f.band:SetHeight(BAND_H)
-    f.rule = S.Accent(S.Tex(f, "ARTWORK"), 0.85)
-    f.rule:SetPoint("TOPLEFT", f.band, "BOTTOMLEFT", 0, 0)
-    f.rule:SetPoint("TOPRIGHT", f.band, "BOTTOMRIGHT", 0, 0)
-    f.rule:SetHeight(1)
-    f.title = S.Text(f, 15, S.C.text, "OUTLINE")
-    f.title:SetPoint("TOPLEFT", 12, -9)
-    f.title:SetText("Tempus Professions")
-    f.close = CreateFrame("Button", nil, f)
-    f.close:SetSize(20, 20)
-    f.close:SetPoint("TOPRIGHT", -6, -6)
-    f.close.x = S.Text(f.close, 14, S.C.muted)
-    f.close.x:SetPoint("CENTER")
-    f.close.x:SetText("x")
-    f.close:SetScript("OnClick", function() f:Hide() end)
-
-    -- Rail: one card per profession.
-    f.rail = S.Tex(f, "BACKGROUND", S.C.side, 2)
-    f.rail:SetPoint("TOPLEFT", 1, -(BAND_H + 2))
-    f.rail:SetPoint("BOTTOMLEFT", 1, 1)
-    f.rail:SetWidth(RAIL_W)
+    f:SetSize(PW, PH)
     f.cards = {}
-    f.railNote = S.Text(f, 10, S.C.muted)
-    f.railNote:SetPoint("BOTTOMLEFT", 12, 12)
-    f.railNote:SetWidth(RAIL_W - 24)
-    f.railNote:SetWordWrap(true)
-    f.railNote:SetText("Tempus reads a profession's recipes each time its window opens.")
 
     -- Header: the profession, its skill and the rank ladder.
-    local top = -(BAND_H + 12)
-    f.icon = Icon(f, 44)
-    f.icon:SetPoint("TOPLEFT", MAIN_X, top)
+    local top = -(STRIP_H + 4)
+    f.icon = Icon(f, 40)
+    f.icon:SetPoint("TOPLEFT", 0, top)
     f.name = S.Text(f, 18)
-    f.name:SetPoint("TOPLEFT", MAIN_X + 54, top - 3)
+    f.name:SetPoint("TOPLEFT", 50, top - 2)
     f.rank = S.Text(f, 11, S.C.muted)
-    f.rank:SetPoint("TOPLEFT", MAIN_X + 54, top - 27)
+    f.rank:SetPoint("TOPLEFT", 50, top - 25)
     f.skill = S.Text(f, 20)
-    f.skill:SetPoint("TOPRIGHT", -PAD, top - 6)
+    f.skill:SetPoint("TOPRIGHT", 0, top - 1)
     f.skill:SetJustifyH("RIGHT")
+    f.summary = S.Text(f, 11)
+    f.summary:SetPoint("TOPRIGHT", 0, top - 26)
+    f.summary:SetJustifyH("RIGHT")
 
     local L = CreateFrame("Frame", nil, f)
     f.ladder = L
-    L:SetSize(MAIN_W, 12)
-    L:SetPoint("TOPLEFT", MAIN_X, -(BAND_H + 68))
+    L:SetSize(PW, 12)
+    L:SetPoint("TOPLEFT", 0, -(STRIP_H + 54))
     L.bg = S.Tex(L, "BACKGROUND", { 1, 1, 1, 0.06 })
     L.bg:SetAllPoints()
     L.cap = S.Accent(S.Tex(L, "BORDER"), 0.25)
@@ -981,39 +942,36 @@ local function Build()
     L:EnableMouse(true)
     T.UI.Tooltip(L, "Rank ladder", "The bright fill is your skill and the pale fill is how far your rank reaches. Each gold notch is the skill at which the next rank can be learned from a trainer (50, 125 and 200). The gold line is the level the plan aims for.")
 
-    local row = -(BAND_H + 100)
-    f.toLabel = S.Text(f, 11, S.C.muted)
-    f.toLabel:SetPoint("TOPLEFT", MAIN_X, row - 5)
-    f.toLabel:SetText("Plan to level")
-    f.minus = T.UI.FlatButton(f, "-", 22, 22, function() Nudge(-5) end)
-    f.minus:SetPoint("LEFT", f.toLabel, "RIGHT", 10, 0)
-    f.toValue = S.Text(f, 13)
-    f.toValue:SetPoint("LEFT", f.minus, "RIGHT", 0, 0)
-    f.toValue:SetWidth(46)
-    f.toValue:SetJustifyH("CENTER")
-    f.plus = T.UI.FlatButton(f, "+", 22, 22, function() Nudge(5) end)
-    f.plus:SetPoint("LEFT", f.toValue, "RIGHT", 0, 0)
-    f.capButton = T.UI.FlatButton(f, "Rank cap", 74, 22, function() DB().target = 0; Win.Refresh() end)
-    f.capButton:SetPoint("LEFT", f.plus, "RIGHT", 8, 0)
-    T.UI.Tooltip(f.capButton, "Rank cap", "Plan all the way to the cap of your current rank. The plan never goes past it: it tells you when to train the next rank.")
-    f.summary = S.Text(f, 12)
-    f.summary:SetPoint("TOPRIGHT", -PAD, row - 4)
-    f.summary:SetJustifyH("RIGHT")
-
+    -- One row: the tabs on the left, the level the plan aims for on the right.
+    local row = -(STRIP_H + HEAD_H + 2)
     f.tabs = {}
     for i, tab in ipairs(TABS) do
-        local b = T.UI.FlatButton(f, tab[2], 96, 24, function() Win.SetTab(tab[1]) end)
-        b:SetPoint("TOPLEFT", MAIN_X + (i - 1) * 100, -(BAND_H + HEAD_H + 2))
+        local b = T.UI.FlatButton(f, tab[2], 88, 24, function() Win.SetTab(tab[1]) end)
+        b:SetPoint("TOPLEFT", (i - 1) * 92, row)
         f.tabs[tab[1]] = b
     end
+    f.capButton = T.UI.FlatButton(f, "Rank cap", 74, 22, function() DB().target = 0; Win.Refresh() end)
+    f.capButton:SetPoint("TOPRIGHT", 0, row - 1)
+    T.UI.Tooltip(f.capButton, "Rank cap", "Plan all the way to the cap of your current rank. The plan never goes past it: it tells you when to train the next rank.")
+    f.plus = T.UI.FlatButton(f, "+", 22, 22, function() Nudge(5) end)
+    f.plus:SetPoint("RIGHT", f.capButton, "LEFT", -8, 0)
+    f.toValue = S.Text(f, 13)
+    f.toValue:SetPoint("RIGHT", f.plus, "LEFT", 0, 0)
+    f.toValue:SetWidth(40)
+    f.toValue:SetJustifyH("CENTER")
+    f.minus = T.UI.FlatButton(f, "-", 22, 22, function() Nudge(-5) end)
+    f.minus:SetPoint("RIGHT", f.toValue, "LEFT", 0, 0)
+    f.toLabel = S.Text(f, 11, S.C.muted)
+    f.toLabel:SetPoint("RIGHT", f.minus, "LEFT", -8, 0)
+    f.toLabel:SetText("Plan to")
     f.tabRule = S.Tex(f, "ARTWORK", S.C.line)
-    f.tabRule:SetPoint("TOPLEFT", MAIN_X, -(LIST_TOP - 4))
-    f.tabRule:SetSize(MAIN_W, 1)
+    f.tabRule:SetPoint("TOPLEFT", 0, -(LIST_TOP - 4))
+    f.tabRule:SetSize(PW, 1)
 
     local scroll = CreateFrame("ScrollFrame", nil, f)
     f.scroll = scroll
-    scroll:SetPoint("TOPLEFT", MAIN_X, -LIST_TOP)
-    scroll:SetSize(MAIN_W, LIST_H)
+    scroll:SetPoint("TOPLEFT", 0, -LIST_TOP)
+    scroll:SetSize(PW, LIST_H)
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(_, delta) Win.Scroll(delta) end)
     f.content = CreateFrame("Frame", nil, scroll)
@@ -1024,17 +982,17 @@ local function Build()
     f.thumb:SetWidth(3)
 
     f.empty = S.Text(f, 13, S.C.muted)
-    f.empty:SetPoint("CENTER", f, "CENTER", RAIL_W / 2, 0)
+    f.empty:SetPoint("CENTER", f, "CENTER", 0, 0)
     f.empty:SetText("This character has no professions yet. Learn one from a trainer and it appears here.")
     f.empty:Hide()
 
     f.foot = S.Text(f, 10, S.C.muted)
-    f.foot:SetPoint("BOTTOMLEFT", MAIN_X, 14)
-    f.foot:SetWidth(MAIN_W - 250)
+    f.foot:SetPoint("BOTTOMLEFT", 0, 12)
+    f.foot:SetWidth(PW - 250)
     f.foot:SetWordWrap(false)
-    f.foot:SetText("Costs: your last auction scan, else about 4x a vendor's buyback, less resale.")
+    f.foot:SetText("Costs: your last auction scan, else about 4x a vendor's buyback.")
     f.openButton = T.UI.FlatButton(f, "Open in game", 112, 24, OpenGame)
-    f.openButton:SetPoint("BOTTOMRIGHT", -PAD, 8)
+    f.openButton:SetPoint("BOTTOMRIGHT", 0, 4)
     T.UI.Tooltip(f.openButton, "Open in game", "Opens the game's own window for this profession. Tempus reads its recipes when it opens.")
     f.copyButton = T.UI.FlatButton(f, "Copy as text", 112, 24, function()
         if Win.model then T.Professions.Module.ShowPlan(Win.model.name, DB().target) end
@@ -1049,13 +1007,22 @@ local function Build()
     f:SetScript("OnEvent", function(_, event, _, loaded)
         if event ~= "GET_ITEM_INFO_RECEIVED" or loaded then Win.Queue() end       -- an item that failed to load changes nothing
     end)
+    -- Coming into view: the game may already be listing a profession's recipes, so read them.
+    f:SetScript("OnShow", function() Scan.ScanNow() end)
+    -- The settings page redraws its widgets when it is shown and when settings change.
+    f.Refresh = function() Win.Refresh() end
     return f
+end
+
+-- The panel, made on first use: the Professions page of the Tempus window fills itself with it.
+function Win.Panel()
+    return Win.frame or Build()
 end
 
 -- Redraw soon, once, however many things changed.
 function Win.Queue()
     local f = Win.frame
-    if not (f and f:IsShown()) or Win.queued then return end
+    if not (f and f:IsVisible()) or Win.queued then return end
     Win.queued = true
     local function Go() Win.queued = false; Win.Refresh() end
     if C_Timer and C_Timer.After then C_Timer.After(0.25, Go) else Go() end
@@ -1063,7 +1030,7 @@ end
 
 function Win.Refresh()
     local f = Win.frame
-    if not (f and f:IsShown()) then return end
+    if not (f and f:IsVisible()) then return end
     local db = DB()
     local list = Scan.Professions()
     local picked
@@ -1071,7 +1038,7 @@ function Win.Refresh()
         if prof.name == db.profession then picked = prof end
     end
     picked = picked or list[1]
-    PaintRail(list, picked and picked.name)
+    PaintStrip(list, picked and picked.name)
     for _, region in ipairs(f.main) do region:SetShown(picked ~= nil) end
     for _, b in pairs(f.tabs) do b:SetShown(picked ~= nil) end
     f.empty:SetShown(picked == nil)
@@ -1104,18 +1071,16 @@ function Win.Select(name)
     Win.Refresh()
 end
 
--- Show the window, on a profession and target level when given.
+-- Open the Tempus window on the Professions page, on a profession and target level when given.
 function Win.Open(name, target)
-    local f = Win.frame or Build()
     local db = DB()
     if name then db.profession = name end
     if target then db.target = target end
-    f.resetScroll = true
-    f:Show()
-    Scan.ScanNow()          -- the game may already be listing a profession's recipes
-    Win.Refresh()
+    if Win.frame then Win.frame.resetScroll = true end
+    T.Options:Open(Win.PAGE)
 end
 
+-- /tempus prof with nothing after it: close the Tempus window when it is on this page, else open it there.
 function Win.Toggle()
-    if Win.frame and Win.frame:IsShown() then Win.frame:Hide() else Win.Open() end
+    if Win.frame and Win.frame:IsVisible() then T.Options:Toggle() else Win.Open() end
 end

@@ -10,6 +10,8 @@ T.changelog = {
         } },
         { title = "Changed", items = {
             { 0, "|cffffffffGear Advisor loads item data once.|r Each item is asked for once instead of on every refresh, an item that has loaded is remembered for the session, and an item the game cannot load is no longer waited for. The list is no longer worked out again each time an unrelated item loads somewhere in the game." },
+            { 0, "|cffffffffProfessions is part of the Tempus window.|r The planner no longer opens a window of its own: it is the |cffffffffPlanner & guide|r page of the Professions section, and |cff9fd6ff/tempus prof|r opens the Tempus window on it. Your professions run along the top as chips, with skill and a |cffffffffTrain|r mark, and the plan, guide, recipes and shopping tabs sit under them. The trainer reminder switch moved to a |cffffffffReminders|r page beside it." },
+            { 0, "|cffffffffGear Advisor has its own sidebar entry.|r Convenience > Gear Advisor holds the button that opens the Gear Advisor window and its settings, which used to sit at the bottom of the Gear Report page. Gear Advisor itself stays a separate window, so it can sit beside the auction house." },
         } },
         { title = "Fixed", items = {
             { 0, "|cffffffffGear Advisor's footer stays inside the window.|r The line under the list is shorter and wraps onto a second line, and the loading status has its own place above the detail pane." },

@@ -14,7 +14,8 @@ assert(shown == "sent", "accepting sends it in the background; no window opens")
 local page
 local P = { module = nil }
 local order = {}
-local pageT = { RegisterPage = function(_, cat, def) page = { cat = cat, def = def } end, StartGearReport = function() confirmed = "noticed" end,
+local registered = {}
+local pageT = { RegisterPage = function(_, cat, def) page = { cat = cat, def = def }; registered[def.key] = page end, StartGearReport = function() confirmed = "noticed" end,
     db = { market = {} }, UI = { W = { Button = function(label, fn) return { kind = "button", label = label, fn = fn } end } },
     Num = function(v) return type(v) == "number" end, GearAdvisor = {} }
 local p = setmetatable({}, { __index = function() return function() end end })
@@ -30,4 +31,18 @@ assert(order[1] == "section:Gear Report" and order[2] == "add:Share my gear data
 confirmed = nil
 p.button.fn()
 assert(confirmed == "noticed", "the button shows the notice first")
+-- Gear Advisor has a sidebar page of its own: the button that opens its window, then its settings.
+local ga = registered.gearadvisor
+assert(ga and ga.cat == "convenience" and ga.def.label == "Gear Advisor" and ga.def.order < page.def.order, "listed just above Gear Report")
+order = {}
+local opened
+pageT.Market = { ToggleUpgrades = function() opened = true end }
+p.Add = function(_, w) order[#order + 1] = "add:" .. (w.label or "?"); if w.label == "Open Gear Advisor" then p.open = w end end
+ga.def.build(p)
+assert(order[1] == "section:Gear Advisor" and order[2] == "add:Open Gear Advisor", table.concat(order, ", "))
+p.open.fn()
+assert(opened, "the button opens the Gear Advisor window")
+order = {}
+page.def.build(p)
+for _, entry in ipairs(order) do assert(entry ~= "section:Gear Advisor", "its settings moved off the Gear Report page") end
 print("PASS: the Gear Report page leads with the share button, behind a notice")

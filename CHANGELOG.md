@@ -10,11 +10,12 @@
 
 ### Changed
 - **Gear Advisor loads item data once.** Each item is asked for once instead of on every refresh, an item that has loaded is remembered for the session, and an item the game cannot load is no longer waited for. The list is no longer worked out again each time an unrelated item loads somewhere in the game.
+- **Professions is part of the Tempus window.** The planner no longer opens a window of its own: it is the **Planner & guide** page of the Professions section, and `/tempus prof` opens the Tempus window on it. Your professions run along the top as chips, with skill and a **Train** mark, and the plan, guide, recipes and shopping tabs sit under them. The trainer reminder switch moved to a **Reminders** page beside it.
+- **Gear Advisor has its own sidebar entry.** Convenience > Gear Advisor holds the button that opens the Gear Advisor window and its settings, which used to sit at the bottom of the Gear Report page. Gear Advisor itself stays a separate window, so it can sit beside the auction house.
 
 ### Fixed
 - **Gear Advisor's footer stays inside the window.** The line under the list is shorter and wraps onto a second line, and the loading status has its own place above the detail pane.
 - **Hearthstone cooldown sweep on action bars.** An item on a bar whose slot reports no cooldown, such as the Hearthstone, greyed out but showed no sweep. Tempus now draws the sweep, and the countdown numbers if you have them on, from the item's own cooldown.
-
 
 ## 2.26.0
 

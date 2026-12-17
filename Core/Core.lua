@@ -858,6 +858,9 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "tddebug" then
         if T.TargetDebuffs and T.TargetDebuffs.Debug then for _, line in ipairs(T.TargetDebuffs.Debug()) do T:Print("%s", line) end
         else T:Print("the Target debuff timeline module is not loaded.") end
+    elseif msg == "planprobe" then
+        if T.Professions and T.Professions.Scan then for _, line in ipairs(T.Professions.Scan.Probe()) do T:Print("%s", line) end
+        else T:Print("the Professions module is not loaded.") end
     elseif msg == "plan" or msg == "levelplan" then
         if T.Professions and T.Professions.Module and T:ModuleEnabled("professions") then
             T.Professions.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))

@@ -81,17 +81,29 @@ function PM.Command(rest)
     PM.ShowPlan(name, to)
 end
 
--- Trainer reminder, once per profession per session, when the profession window opens.
-function PM.Remind(data)
+-- Trainer reminders: for every profession the game lists, once per profession and rank per session, when the
+-- skill is high enough to learn the next rank. Needs only the skill levels, not the recipes, so it works even
+-- when a profession's recipes cannot be read. Checked at login, when skills change and when a window opens.
+function PM.CheckTrainers()
     local db = T.db and T.db.professions
-    if not (db and db.reminders) or Scan.reminded[data.name] then return end
-    local live = Scan.Skills()[data.name]
-    local skill, cap = live and live.skill or data.skill, live and live.max or data.max
-    local note = Planner.TrainerNote(skill, cap)
-    if note then
-        Scan.reminded[data.name] = true
-        T:Print("%s: %s", data.name, note)
+    if not (db and db.reminders) then return end
+    for name, now in pairs(Scan.Skills()) do
+        local key = name .. ":" .. tostring(now.max)
+        if not Scan.reminded[key] then
+            local note = Planner.TrainerNote(now.skill, now.max)
+            if note then
+                Scan.reminded[key] = true
+                T:Print("%s: %s", name, note)
+            end
+        end
     end
+end
+
+-- The window opened but its recipes could not be read: say so once, and how to report it.
+function PM.Failed()
+    if PM.failedShown then return end
+    PM.failedShown = true
+    T:Print("Tempus could not read this profession's recipes for the leveling planner. Type |cff%s/tempus planprobe|r with the window open, then /reload, and send the result.", T.accentHex)
 end
 
 T:RegisterPage("professions", { key = "planner", label = "Leveling planner", order = 1, build = function(p)
@@ -131,7 +143,10 @@ T:NewModule("professions", {
     desc = "A leveling planner for your professions, trainer reminders and links to leveling guides.",
     defaults = PM.defaults,
     OnEnable = function()
-        Scan.OnScanned = PM.Remind
+        Scan.OnScanned = PM.CheckTrainers
+        Scan.OnSkills = PM.CheckTrainers
+        Scan.OnFailed = PM.Failed
         Scan.Init()
+        if C_Timer and C_Timer.After then C_Timer.After(6, PM.CheckTrainers) end
     end,
 })

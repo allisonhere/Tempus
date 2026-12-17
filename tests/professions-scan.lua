@@ -89,17 +89,36 @@ shown = nil
 PM.Command("zzz")
 assert(shown == nil and printed[#printed]:find("no scanned profession"), "an unknown name says so")
 
--- The trainer reminder: once per session, only when it applies.
+-- The trainer reminder: from the skill levels alone, once per profession and rank per session.
 live = { { "First Aid", nil, 60, 75 } }
 printed = {}
-PM.Remind({ name = "First Aid", skill = 60, max = 75 })
-assert(#printed == 1 and printed[1]:find("Journeyman"), printed[1])
-PM.Remind({ name = "First Aid", skill = 60, max = 75 })
+PM.CheckTrainers()
+assert(#printed == 1 and printed[1]:find("First Aid") and printed[1]:find("Journeyman"), printed[1])
+PM.CheckTrainers()
 assert(#printed == 1, "once")
+live = { { "First Aid", nil, 40, 75 } }
+Scan.reminded = {}
+printed = {}
+PM.CheckTrainers()
+assert(#printed == 0, "nothing to say below the skill the next rank needs")
+live = { { "First Aid", nil, 130, 150 } }
+PM.CheckTrainers()
+assert(#printed == 1 and printed[1]:find("Expert"), "a new cap is a new reminder")
 T.db.professions.reminders = false
 Scan.reminded = {}
-PM.Remind({ name = "First Aid", skill = 60, max = 75 })
-assert(#printed == 1, "off means off")
+printed = {}
+PM.CheckTrainers()
+assert(#printed == 0, "off means off")
+
+-- The probe writes what the client gives, and survives a client with no trade skill API.
+local probe = Scan.Probe()
+assert(TempusDB.professionProbe == probe and #probe > 5)
+local text = table.concat(probe, "\n")
+assert(text:find("C_TradeSkillUI: yes", 1, true) and text:find("GetAllRecipeIDs: 4 ids", 1, true) and text:find("Read: First Aid, 2 recipes", 1, true), text)
+local saved = C_TradeSkillUI
+C_TradeSkillUI = nil
+assert(table.concat(Scan.Probe(), "\n"):find("C_TradeSkillUI: NO", 1, true))
+C_TradeSkillUI = saved
 
 -- The pages sit in the Professions section.
 local sections = {}

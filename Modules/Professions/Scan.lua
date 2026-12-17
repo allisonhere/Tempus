@@ -159,14 +159,25 @@ end
 
 -- Events ----------------------------------------------------------------------------------------------------
 
+-- The events that can mean a profession window opened or changed. Which of them this client sends is
+-- tallied in Sc.seen, for the probe.
+Sc.EVENTS = { "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_DATA_SOURCE_CHANGING",
+    "TRADE_SKILL_NAME_UPDATE", "TRADE_SKILL_CLOSE", "TRADE_SKILL_DETAILS_UPDATE", "SKILL_LINES_CHANGED", "CRAFT_SHOW", "CRAFT_UPDATE" }
+Sc.seen = {}
+local OPENING = { TRADE_SKILL_SHOW = true, CRAFT_SHOW = true, TRADE_SKILL_LIST_UPDATE = true, TRADE_SKILL_DATA_SOURCE_CHANGED = true }
+
 local pending
-local function ScheduleScan()
+local function ScheduleScan(opened)
     if pending then return end
     pending = true
     local function Go()
         pending = false
         local data = Sc.Scan()
-        if data and Sc.OnScanned then Sc.OnScanned(data) end
+        if data then
+            if Sc.OnScanned then Sc.OnScanned(data) end
+        elseif opened and Sc.OnFailed then
+            Sc.OnFailed()
+        end
     end
     if C_Timer and C_Timer.After then C_Timer.After(0.6, Go) else Go() end
 end
@@ -174,9 +185,104 @@ end
 function Sc.Init()
     if Sc.frame or not CreateFrame then return end
     local f = CreateFrame("Frame")
-    for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
-        pcall(f.RegisterEvent, f, e)
-    end
-    f:SetScript("OnEvent", ScheduleScan)
+    for _, e in ipairs(Sc.EVENTS) do pcall(f.RegisterEvent, f, e) end
+    f:SetScript("OnEvent", function(_, event)
+        Sc.seen[event] = (Sc.seen[event] or 0) + 1
+        if event == "SKILL_LINES_CHANGED" or event == "TRADE_SKILL_SHOW" then
+            if Sc.OnSkills then pcall(Sc.OnSkills) end
+        end
+        if OPENING[event] then ScheduleScan(event == "TRADE_SKILL_SHOW" or event == "CRAFT_SHOW") end
+    end)
     Sc.frame = f
+end
+
+-- Probe ---------------------------------------------------------------------------------------------------------
+
+local function Show(v)
+    local t = type(v)
+    if t == "table" then
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+        table.sort(keys)
+        return "table{" .. table.concat(keys, ",") .. "}"
+    end
+    if t == "string" then return ("%q"):format(v:sub(1, 60)) end
+    if t == "function" then return "function" end
+    return tostring(v)
+end
+
+local function Fields(t, max)
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    local out = {}
+    for i = 1, math.min(#keys, max or 60) do
+        local v = t[keys[i]]
+        if v == nil then v = t[tonumber(keys[i])] end
+        out[#out + 1] = keys[i] .. "=" .. Show(v)
+    end
+    return table.concat(out, " ")
+end
+
+-- What this client gives the planner, as lines. Run it with a profession window open; it is also kept in
+-- TempusDB.professionProbe so it can be read after a /reload.
+function Sc.Probe()
+    local lines = {}
+    local function add(...) lines[#lines + 1] = table.concat({ ... }, " ") end
+    local TS = C_TradeSkillUI
+    add("C_TradeSkillUI:", TS and "yes" or "NO")
+    if TS then
+        local names = {}
+        for k, v in pairs(TS) do if type(v) == "function" then names[#names + 1] = k end end
+        table.sort(names)
+        add("functions:", table.concat(names, ","))
+    end
+    for _, g in ipairs({ "GetProfessions", "GetProfessionInfo", "GetNumTradeSkills", "GetTradeSkillInfo", "GetTradeSkillLine", "GetNumCrafts", "GetCraftInfo" }) do
+        add("global", g .. ":", type(_G[g]))
+    end
+    local seen = {}
+    for e, n in pairs(Sc.seen) do seen[#seen + 1] = e .. "=" .. n end
+    table.sort(seen)
+    add("events seen:", #seen > 0 and table.concat(seen, ", ") or "none")
+    for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }) do
+        local f = _G[name]
+        add("frame", name .. ":", f and (f.IsShown and f:IsShown() and "shown" or "hidden") or "missing")
+    end
+    local list = { pcall(GetProfessions or function() end) }
+    add("GetProfessions:", Show(list[2]), Show(list[3]), Show(list[4]), Show(list[5]), Show(list[6]))
+    for i = 2, 6 do
+        if Num(list[i]) and GetProfessionInfo then
+            local got, shown = { pcall(GetProfessionInfo, list[i]) }, {}
+            for n = 2, 13 do shown[#shown + 1] = Show(got[n]) end
+            add("  GetProfessionInfo(" .. list[i] .. "):", table.concat(shown, ", "))
+        end
+    end
+    if TS then
+        local base = Call(TS.GetBaseProfessionInfo)
+        add("GetBaseProfessionInfo:", type(base) == "table" and Fields(base) or Show(base))
+        if TS.GetTradeSkillLine then add("GetTradeSkillLine:", Show(Call(TS.GetTradeSkillLine))) end
+        local ids = Call(TS.GetAllRecipeIDs)
+        add("GetAllRecipeIDs:", type(ids) == "table" and (#ids .. " ids") or Show(ids))
+        if type(ids) == "table" and ids[1] then
+            for i = 1, math.min(3, #ids) do
+                local info = Call(TS.GetRecipeInfo, ids[i])
+                add("GetRecipeInfo(" .. ids[i] .. "):", type(info) == "table" and Fields(info, 80) or Show(info))
+            end
+            local schematic = Call(TS.GetRecipeSchematic, ids[1], false)
+            if type(schematic) == "table" then
+                add("GetRecipeSchematic keys:", Fields(schematic, 30))
+                local slot = schematic.reagentSlotSchematics and schematic.reagentSlotSchematics[1]
+                if type(slot) == "table" then
+                    add("  first slot:", Fields(slot))
+                    if type(slot.reagents) == "table" and slot.reagents[1] then add("  first reagent:", Fields(slot.reagents[1])) end
+                end
+            else
+                add("GetRecipeSchematic:", Show(schematic))
+            end
+        end
+    end
+    local data = Sc.Read()
+    add("Read:", data and (data.name .. ", " .. #data.recipes .. " recipes, skill " .. tostring(data.skill) .. "/" .. tostring(data.max)) or "nothing read")
+    if TempusDB then TempusDB.professionProbe = lines end
+    return lines
 end

@@ -5,12 +5,6 @@ local S = T.Style
 local DB = { slots = {} }
 T.DataBar = DB
 
--- Blizzard windows opened from a click must not run tainted: with Tempus's taint on the stack, the
--- unit-frame status bars that Show() makes the cursor enter then compare secret health values and error.
-local function Secure(fn, ...)
-    if fn then securecall(fn, ...) end
-end
-
 local function ToggleBags()
     if T.Bags and T.Bags.Toggle then T.Bags:Toggle("CARRIED")
     elseif ToggleAllBags then ToggleAllBags() end
@@ -108,7 +102,7 @@ Add("time", "Time", {
         tt:AddLine("Click: calendar / clock", 0.5, 0.8, 1)
     end,
     click = function()
-        Secure(ToggleCalendar or TimeManager_Toggle)
+        if ToggleCalendar then pcall(ToggleCalendar) elseif TimeManager_Toggle then pcall(TimeManager_Toggle) end
     end,
 })
 
@@ -176,7 +170,10 @@ Add("durability", "Durability", {
         tt:AddLine(" ")
         tt:AddLine("Click: character sheet", 0.5, 0.8, 1)
     end,
-    click = function() Secure(ToggleCharacter, "PaperDollFrame") end,
+    -- The character sheet errors when Tempus's own click code opens it (see CreateSlot), so a secure
+    -- button clicks the micro menu's Character button instead; the Lua click is the fallback.
+    secure = "CharacterMicroButton",
+    click = function() if ToggleCharacter then ToggleCharacter("PaperDollFrame") end end,
 })
 
 Add("bags", "Bag Space", {
@@ -232,7 +229,7 @@ Add("coords", "Coordinates", {
         if T.Num(x) and T.Num(y) and (x > 0 or y > 0) then return ("%.1f, %.1f"):format(x * 100, y * 100) end
         return "--, --"
     end,
-    click = function() Secure(ToggleWorldMap) end,
+    click = function() if ToggleWorldMap then ToggleWorldMap() end end,
 })
 
 -- Movement speed as a bonus over the base run speed of 7 yards a second: a 60% mount reads +60%.
@@ -309,7 +306,7 @@ Add("friends", "Friends", {
         local bn = BNGetNumFriends and select(2, BNGetNumFriends()) or 0
         return ("Friends |cff%s%d|r"):format(T.accentHex, (T.Num(n) and n or 0) + (T.Num(bn) and bn or 0))
     end,
-    click = function() Secure(ToggleFriendsFrame, 1) end,
+    click = function() if ToggleFriendsFrame then ToggleFriendsFrame(1) end end,
 })
 
 Add("guild", "Guild", {
@@ -319,9 +316,7 @@ Add("guild", "Guild", {
         local _, online = GetNumGuildMembers()
         return ("Guild |cff%s%d|r"):format(T.accentHex, T.Num(online) and online or 0)
     end,
-    click = function()
-        if ToggleGuildFrame then Secure(ToggleGuildFrame) else Secure(ToggleFriendsFrame, 3) end
-    end,
+    click = function() if ToggleGuildFrame then ToggleGuildFrame() elseif ToggleFriendsFrame then ToggleFriendsFrame(3) end end,
 })
 
 Add("zone", "Zone", {
@@ -330,7 +325,7 @@ Add("zone", "Zone", {
         local sub = GetSubZoneText and GetSubZoneText() or ""
         return sub ~= "" and sub or (GetZoneText and GetZoneText() or "")
     end,
-    click = function() Secure(ToggleWorldMap) end,
+    click = function() if ToggleWorldMap then ToggleWorldMap() end end,
 })
 
 function DB:TextList()
@@ -359,9 +354,26 @@ local function SlotEnter(slot)
     GameTooltip:Show()
 end
 
+-- A Blizzard window opened from Tempus's click code runs tainted, and Blizzard's own code then errors on
+-- values the game keeps secret (the character sheet's health bar text). A secure button runs its macro
+-- untainted, so a slot whose text def names a Blizzard button in `secure` is covered by a secure
+-- overlay that clicks that button. Secure attributes cannot change in combat, so they wait for it to end.
+local function ApplySecure(slot)
+    local def = DB.texts[slot.key]
+    local name = def and def.secure
+    local secured = name and _G[name] and true or false
+    slot.click.secured = secured
+    slot.click:SetAttribute("type", secured and "macro" or nil)
+    slot.click:SetAttribute("macrotext", secured and ("/click " .. name) or nil)
+end
+
 local function CreateSlot(i)
     local slot = CreateFrame("Button", nil, DB.bar)
-    slot:RegisterForClicks("AnyUp")
+    local click = CreateFrame("Button", nil, slot, "SecureActionButtonTemplate")
+    click:SetAllPoints(slot)
+    click:RegisterForClicks("AnyUp")
+    click:SetAttribute("useOnKeyDown", false)
+    slot.click = click
     slot.text = slot:CreateFontString(nil, "OVERLAY")
     slot.text:SetPoint("CENTER")
     slot.text:SetWordWrap(false)
@@ -369,14 +381,14 @@ local function CreateSlot(i)
     slot.sep:SetWidth(1)
     slot.sep:SetPoint("TOPLEFT", 0, -4)
     slot.sep:SetPoint("BOTTOMLEFT", 0, 4)
-    slot.hl = S.Tex(slot, "HIGHLIGHT", { 1, 1, 1, 0.05 })
+    slot.hl = S.Tex(click, "HIGHLIGHT", { 1, 1, 1, 0.05 })
     slot.hl:SetAllPoints()
-    slot:SetScript("OnEnter", SlotEnter)
-    slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    slot:SetScript("OnClick", function(self, button)
-        local def = DB.texts[self.key]
-        if def and def.click then pcall(def.click, button) end
-        UpdateSlot(self)
+    click:SetScript("OnEnter", function() SlotEnter(slot) end)
+    click:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    click:HookScript("PostClick", function(self, button)
+        local def = DB.texts[slot.key]
+        if def and def.click and not self.secured then pcall(def.click, button) end
+        UpdateSlot(slot)
     end)
     slot.elapsed = 0
     slot:SetScript("OnUpdate", T:Wrap("infobar.slots", function(self, elapsed)
@@ -408,6 +420,7 @@ function DB:Refresh()
             slot:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * w, 0)
             slot:SetSize(w, db.height)
             slot.key = db.slots[i] or "NONE"
+            T:RunOOC(function() ApplySecure(slot) end, "databar.secure." .. i)
             slot.sep:SetShown(i > 1)
             S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
             slot.text:SetWidth(w - 6)

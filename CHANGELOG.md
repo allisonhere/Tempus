@@ -1,9 +1,9 @@
 # Changelog
+
 ## 2.26.1
 
 ### Fixed
 - **Hearthstone cooldown sweep on action bars.** An item on a bar whose slot reports no cooldown, such as the Hearthstone, greyed out but showed no sweep. Tempus now draws the sweep, and the countdown numbers if you have them on, from the item's own cooldown.
-
 
 ## 2.26.0
 

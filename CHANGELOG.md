@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.26.0
+
+### Added
+- **Gear scores everywhere.** A new Gear scores module (Convenience > Gear scores) adds a line to item tooltips showing how much the item would improve your whole character for the build Gear Advisor judges you as, for example `+4.2%` in green or `-1.3%` in red. It picks the slot the item would really take: the weaker ring or trinket, the off hand, or both hands for a two-hander, and a shield tank is never told a two-hander helps. Items you cannot wear show nothing, items you wear say so, and an item the game has not loaded yet fills in a moment later. If Sharpie's Gear Judge is installed, its percent is listed beneath as a second opinion. The percent also appears beside the item on group loot roll windows.
+- **Ask your group.** `/tempus judge raid <shift-click an item>` (also `party`, `guild` and `instance`) asks every group member running Tempus or Sharpie's Gear Judge how much the item would help them, and lists the answers by percent. Answering is on by default and can be switched off on the Gear scores page; only the item, the percent, the two scores, the slot and your build are sent. Raiders without either addon do not answer. `/tempus judge <item>` scores an item for you in chat.
+- **A gear score API for other addons.** `TempusGearAdvisorAPI` gives other addons the same scores: `ScoreItem`, `GetSpec`, `IsReady`, `RegisterCallback` and `RequestScores`, shaped like Sharpie's Gear Judge API.
+
+### Changed
+- **Bag upgrade arrows follow your build.** The arrow on a bag item now means the item would improve your character by Gear Advisor's stat weights, so a higher item level with worse stats for you no longer gets one. With no verdict (item not loaded, class with no weights) it still compares item levels.
+- **Gear Advisor judges by your whole character.** The auction list and the detail pane now rank and show the percent each listing improves your character, using the same judge as the tooltips, so the numbers agree everywhere. Rings and trinkets are compared with the weaker one by score, not item level.
+
 ## 2.25.0
 
 ### Added

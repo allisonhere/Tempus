@@ -460,7 +460,10 @@ function M:FindUpgrades()
                     else
                         -- What the stats are worth to your class; nil when the client gives none.
                         if wornLinks[loc] == nil then wornLinks[loc] = WornLink(loc) or false end
-                        local useful = (M.UsefulScore("item:" .. id, wornLinks[loc] or nil, class, roleWeights, RANGED[loc]))
+                        -- The judge knows the real slot choice (weaker ring, both hands for a two-hander) and the
+                        -- whole-character percent; the per-slot estimate is the fallback when it cannot score.
+                        local judged = T.GearAdvisor.Api and T.GearAdvisor.Api.ScoreItem("item:" .. id)
+                        local useful = judged and judged.upgrade or (M.UsefulScore("item:" .. id, wornLinks[loc] or nil, class, roleWeights, RANGED[loc]))
                         if useful and useful <= 0 and sort ~= "LEGACY" then
                             worse = worse + 1
                         else
@@ -473,6 +476,7 @@ function M:FindUpgrades()
                             if age and age > staleDays then rank = rank * 0.85 end
                             out[#out + 1] = { id = id, name = itemName, price = row.p, gain = gain, level = ilvl, worn = base, loc = loc,
                                 age = age, score = gain / gold, quality = quality, useful = useful, worth = worth, rank = rank,
+                                pct = judged and judged.upgradePct or nil,
                                 note = R.Displaced(loc, held) }
                         end
                     end
@@ -521,6 +525,7 @@ end
 
 -- The weights for the role this character is playing (a druid in Cat Form scores like a cat) and
 -- where they come from. nil when the class has no role weights; callers then use the class table.
+-- Results: weights, role label, why, source, role code.
 function M.RoleWeights(class)
     local GA = T.GearAdvisor
     if not (GA and GA.Scoring) then return nil end
@@ -532,7 +537,7 @@ function M.RoleWeights(class)
     if why == "form" and T.db.market then T.db.market.gearRoleLast = role end
     local w, label, source = GA.Scoring.Weights(class, role, level)
     if not w then return nil end
-    return w, label, why, source
+    return w, label, why, source, role
 end
 
 -- How much better the stats get for this class when `newLink` replaces `oldLink` (negative when
@@ -720,9 +725,10 @@ function M.DetailInfo(e)
     local rows = M.StatGains(newLink, worn, TABLE_ROWS, true, true)
     for _, g in ipairs(rows) do g.score = byKey[g.key] end
     local label, reasons = M.ConfidenceParts(newLink, worn, class, RANGED[e.loc], e.age)
+    local judged = T.GearAdvisor.Api and T.GearAdvisor.Api.ScoreItem("item:" .. e.id)
     return { name = name, link = link, icon = icon, slot = GROUP_LABEL[GROUP_OF[e.loc]] or "", level = e.level,
         worn = e.worn, wornLink = worn, gain = e.gain, price = e.price, age = e.age, perGold = e.score, note = e.note,
-        tags = e.tags, score = total, role = roleLabel,
+        tags = e.tags, score = judged and judged.upgrade or total, pct = judged and judged.upgradePct or nil, role = roleLabel,
         roleWhy = roleWhy, parts = total and M.PartsText(parts, unscored) or nil, confidenceLabel = label,
         confidenceReasons = reasons and table.concat(reasons, "; ") or "", all = rows }
 end
@@ -964,8 +970,9 @@ function M:ShowDetail(e)
     Place(d.mathHead, 0, y); y = y + 16
     Place(d.rule, 0, y); y = y + 6
     local F = d.facts
+    local pctText = Num(i.pct) and (("|cff7CFF8A%s|r to your whole character, "):format(T.GearAdvisor.Judge.PercentText(i.pct))) or ""
     F.Score.value:SetText(i.score
-        and (("|cff7CFF8A%+.1f|r as %s%s"):format(i.score, i.role or "your class",
+        and (("%s|cff7CFF8A%+.1f|r as %s%s"):format(pctText, i.score, i.role or "your class",
             i.roleWhy and (" " .. muted .. "(" .. (i.roleWhy == "chosen" and "your choice" or i.roleWhy == "form" and "from your form"
                 or i.roleWhy == "talents" and "from your talents" or i.roleWhy == "last form" and "from your last form" or "assumed") .. ")|r") or ""))
         or (muted .. "no stats from the game; ranked by item level|r"))
@@ -1293,7 +1300,7 @@ function M:RefreshUpgrades()
             r.icon:SetTexture(icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id)) or 134400)
             r.name:SetText(link or name or ("item:" .. e.id))
             r.gain:SetText("+" .. e.gain .. " ilvl")
-            r.score:SetText(Num(e.useful) and ("%+.1f"):format(e.useful) or "")
+            r.score:SetText(Num(e.pct) and T.GearAdvisor.Judge.PercentText(e.pct) or Num(e.useful) and ("%+.1f"):format(e.useful) or "")
             local stale = e.age and e.age >= (T.db.market.staleDays or 3)
             r.price:SetText(MoneyText(e.price) .. (stale and " |cff8A93A0(old)|r" or ""))
             r:Show()

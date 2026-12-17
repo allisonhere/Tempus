@@ -788,6 +788,7 @@ local HELP = {
     { "shop <item> <amount>", "add to your shopping list (also: shop remove <item>, shop clear)" },
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
     { "gear", "open Gear Advisor, the best gear deals from your last auction scan (works anywhere; also /tempus upgrades)" },
+    { "judge [party|raid|guild] <item>", "score an item for your build, or ask your group how much it helps each member" },
     { "swing", "repeat the last fight's swing summary" },
     { "copychat", "open the chat log to read and copy chat (also: selectchat)" },
     { "log", "list warnings and errors from this session" },
@@ -856,6 +857,10 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "tddebug" then
         if T.TargetDebuffs and T.TargetDebuffs.Debug then for _, line in ipairs(T.TargetDebuffs.Debug()) do T:Print("%s", line) end
         else T:Print("the Target debuff timeline module is not loaded.") end
+    elseif msg == "judge" or msg == "score" then
+        if T.GearAdvisor and T.GearAdvisor.Module and T:ModuleEnabled("gearjudge") then
+            T.GearAdvisor.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
+        else T:Print("turn on the Gear scores module to use /tempus judge.") end
     elseif msg == "gear" or msg == "upgrades" or msg == "deals" then
         if T.Market and T.Market.ToggleUpgrades and T:ModuleEnabled("market") then T.Market:ToggleUpgrades()
         else T:Print("turn on the Auction values module to use Gear Advisor.") end

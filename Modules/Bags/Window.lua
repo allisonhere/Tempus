@@ -279,10 +279,18 @@ local function SectionHeader(self, index)
     return header
 end
 
+-- The arrow marks gear that makes your character better by Gear Advisor's stat weights for your build, so
+-- a higher item level with worse stats for you gets none. Without a verdict (no weights for the class, item
+-- data not loaded) it falls back to comparing item levels.
 function Window:IsUpgrade(record)
     if not (record.itemLevel and GEAR_CLASSES[record.classID or 0]) then return false end
     local loc = record.equipLoc
     if not loc or loc == "" then return false end
+    local api = T.GearAdvisor and T.GearAdvisor.Api
+    if api and record.link and api.IsReady() then
+        local result = api.ScoreItem(record.link)
+        if result then return not result.equipped and result.upgradePct >= 0.5 end
+    end
     local cache = self.equipped
     if cache[loc] == nil then
         -- false means "no comparison available"; a plain `x and false or y` would turn that back into nil.

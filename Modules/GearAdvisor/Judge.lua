@@ -1,0 +1,220 @@
+-- Gear Advisor judge: how much one item would upgrade the whole character, for the build being played.
+-- Pure logic over a context (no game calls), so every rule is tested outside the client. Api.lua builds
+-- the context from the game and exposes the result to tooltips, loot windows, other addons and the group.
+--
+-- The score of an item is the sum of its stats times the build's weights. The character score is the
+-- score of everything worn, so "+4.2%" means the whole character gets 4.2% better by the same measure,
+-- whatever slot the item takes. Scores only compare within one character: use upgradePct across people.
+local _, T = ...
+local GA = T.GearAdvisor or {}
+T.GearAdvisor = GA
+local J = {}
+GA.Judge = J
+
+local R = GA.EquipRules
+local Sc = GA.Scoring
+
+local MAIN, OFF, RANGED = R.MAIN, R.OFF, 18
+J.WORN_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }   -- no shirt (4), no tabard (19)
+J.MAX_PCT = 999.9
+
+-- Reasons an item cannot be scored (the same names the group protocol uses).
+J.REASONS = { "NOT_CACHED", "NOT_USABLE", "NOT_EQUIPPABLE", "NOT_READY", "BAD_LINK", "ERROR" }
+
+local function isNumber(v) return type(v) == "number" and v == v end
+
+-- The score of a stat table. `ranged` scores a ranged weapon's DPS at the ranged weight.
+function J.StatsScore(stats, weights, ranged)
+    if not stats then return 0 end
+    local w = Sc.ForItem(weights, ranged)
+    local total = 0
+    for key, amount in pairs(stats) do
+        local weight = w[key]
+        if weight and isNumber(amount) then total = total + amount * weight end
+    end
+    return total
+end
+
+local function Merge(into, from)
+    for key, amount in pairs(from or {}) do
+        if isNumber(amount) then into[key] = (into[key] or 0) + amount end
+    end
+end
+
+-- The item string inside a link, to tell "the same item" apart from "the same base item".
+function J.ItemString(link)
+    if type(link) ~= "string" then return nil end
+    return link:match("item:[%-%d:]*") or nil
+end
+
+local function SameItem(a, b)
+    local x, y = J.ItemString(a), J.ItemString(b)
+    return x ~= nil and x == y
+end
+
+-- Which slots a new item would take, as a list of options. An option is { replaces = { slot, ... } }: the
+-- slots whose items stop being worn if this option is chosen. `mainIsTwoHand` says the worn main hand
+-- is a two-hander (it fills both hands).
+local function Options(loc, dual, mainIsTwoHand)
+    if loc == "INVTYPE_2HWEAPON" then return { { replaces = { MAIN, OFF } } } end
+    if loc == "INVTYPE_WEAPON" then
+        if dual and not mainIsTwoHand then return { { replaces = { MAIN } }, { replaces = { OFF } } } end
+        return { { replaces = { MAIN } } }
+    end
+    if loc == "INVTYPE_WEAPONMAINHAND" then return { { replaces = { MAIN } } } end
+    if loc == "INVTYPE_SHIELD" or loc == "INVTYPE_HOLDABLE" or loc == "INVTYPE_WEAPONOFFHAND" then
+        if mainIsTwoHand then return { { replaces = { MAIN, OFF } } } end
+        return { { replaces = { OFF } } }
+    end
+    local slots = R.SLOTS[loc]
+    if not slots then return nil end
+    local out = {}
+    for _, slot in ipairs(slots) do out[#out + 1] = { replaces = { slot } } end
+    return out
+end
+
+-- ctx:
+--   ready, class, level, role (code), roleLabel, tank (bool: a shield tank), weights (stat -> weight), dual (bool)
+--   worn(slot) -> link or nil
+--   stats(link) -> { ITEM_MOD_* = amount } or nil when the item is not loaded yet
+--   info(link) -> { itemID, classID, subClassID, equipLoc, minLevel, unique } or nil when not loaded yet
+--   canUse(info) -> bool   (armor and weapon types; level is reported, not enforced)
+-- Returns a result table, or nil and a reason from J.REASONS.
+function J.Evaluate(ctx, link)
+    if type(link) ~= "string" or not link:find("item:", 1, true) then return nil, "BAD_LINK" end
+    if not (ctx and ctx.ready and ctx.weights) then return nil, "NOT_READY" end
+    local info = ctx.info(link)
+    if not info then return nil, "NOT_CACHED" end
+    local loc = info.equipLoc
+    if type(loc) ~= "string" or not R.SLOTS[loc] or loc == "INVTYPE_BODY" then return nil, "NOT_EQUIPPABLE" end
+    if not ctx.canUse(info) then return nil, "NOT_USABLE" end
+    if loc == "INVTYPE_WEAPONOFFHAND" and not ctx.dual then return nil, "NOT_USABLE" end
+    local stats = ctx.stats(link)
+    if not stats then return nil, "NOT_CACHED" end
+
+    local weights = ctx.weights
+    local ranged = loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" or loc == "INVTYPE_THROWN"
+
+    -- What is worn, slot by slot.
+    local worn = {}
+    local characterScore = 0
+    for _, slot in ipairs(J.WORN_SLOTS) do
+        local wornLink = ctx.worn(slot)
+        if wornLink then
+            local st = ctx.stats(wornLink) or {}
+            local score = J.StatsScore(st, weights, slot == RANGED)
+            worn[slot] = { link = wornLink, stats = st, score = score, info = ctx.info(wornLink) }
+            characterScore = characterScore + score
+        end
+    end
+    local main, off = worn[MAIN], worn[OFF]
+    local mainIsTwoHand = main and main.info and main.info.equipLoc == "INVTYPE_2HWEAPON" or false
+
+    local itemScore = J.StatsScore(stats, weights, ranged)
+    if itemScore < 0 then itemScore = 0 end
+
+    local options = Options(loc, ctx.dual, mainIsTwoHand)
+    if not options then return nil, "NOT_EQUIPPABLE" end
+
+    -- Exactly this item already worn: nothing to compare.
+    for _, option in ipairs(options) do
+        for _, slot in ipairs(option.replaces) do
+            if worn[slot] and SameItem(worn[slot].link, link) then
+                return {
+                    status = "OK", upgradePct = 0, upgrade = 0, itemScore = itemScore, equippedScore = itemScore,
+                    equippedLink = worn[slot].link, slot = slot, equipped = true, spec = ctx.role, specName = ctx.roleLabel,
+                    characterScore = characterScore, newCharacterScore = characterScore, itemID = info.itemID,
+                    equippedItemID = info.itemID, replaces = { slot }, parts = {}, unscored = {}, estimate = true,
+                }
+            end
+        end
+    end
+
+    -- A unique item you wear can only replace itself (the same item in the other ring or trinket slot).
+    if info.unique and info.itemID then
+        local only = {}
+        for _, option in ipairs(options) do
+            for _, slot in ipairs(option.replaces) do
+                local w = worn[slot]
+                if w and w.info and w.info.itemID == info.itemID then only[#only + 1] = option break end
+            end
+        end
+        local carriesIt = false
+        for _, slot in ipairs(J.WORN_SLOTS) do
+            local w = worn[slot]
+            if w and w.info and w.info.itemID == info.itemID then carriesIt = true end
+        end
+        if carriesIt then
+            if #only == 0 then return nil, "NOT_USABLE" end
+            options = only
+        end
+    end
+
+    -- The option that gives the most.
+    local best
+    for _, option in ipairs(options) do
+        local old, top = 0, nil
+        for _, slot in ipairs(option.replaces) do
+            local w = worn[slot]
+            if w then
+                old = old + w.score
+                if not top or w.score > top.score then top = w end
+            end
+        end
+        local delta = itemScore - old
+        if not best or delta > best.delta then
+            best = { option = option, delta = delta, old = old, top = top }
+        end
+    end
+
+    -- A shield tank is never told a two-hander helps.
+    local note
+    if loc == "INVTYPE_2HWEAPON" and ctx.tank and off and off.info and off.info.equipLoc == "INVTYPE_SHIELD" then
+        if best.delta > 0 then best.delta = 0 end
+        note = "A shield tank keeps the shield"
+    elseif mainIsTwoHand and best.option.replaces[2] == OFF then
+        note = "Takes off your two-hander"
+    elseif loc == "INVTYPE_2HWEAPON" and off then
+        note = (off.info and off.info.equipLoc == "INVTYPE_SHIELD") and "Also takes off your shield" or "Also takes off your off hand"
+    end
+
+    local oldStats = {}
+    for _, slot in ipairs(best.option.replaces) do
+        if worn[slot] then Merge(oldStats, worn[slot].stats) end
+    end
+    local weighted = Sc.ForItem(weights, ranged)
+    local _, parts, unscored = Sc.Delta(stats, oldStats, weighted, isNumber)
+
+    local pct
+    if characterScore > 0 then pct = best.delta / characterScore * 100 else pct = best.delta > 0 and 100 or 0 end
+    if pct > J.MAX_PCT then pct = J.MAX_PCT elseif pct < -J.MAX_PCT then pct = -J.MAX_PCT end
+
+    local top = best.top
+    local equippedItemID = top and top.info and top.info.itemID
+
+    local requiredLevel
+    if isNumber(info.minLevel) and isNumber(ctx.level) and info.minLevel > ctx.level then requiredLevel = info.minLevel end
+
+    return {
+        status = "OK", upgradePct = pct, upgrade = best.delta, itemScore = itemScore, equippedScore = best.old,
+        equippedLink = top and top.link, slot = best.option.replaces[1], equipped = false, spec = ctx.role, specName = ctx.roleLabel,
+        characterScore = characterScore, newCharacterScore = characterScore + best.delta, itemID = info.itemID,
+        equippedItemID = equippedItemID, replaces = best.option.replaces, parts = parts, unscored = unscored,
+        note = note, requiredLevel = requiredLevel, estimate = true,
+    }
+end
+
+-- "+4.2%" / "-1.3%" / "0%" for display.
+function J.PercentText(pct)
+    if not isNumber(pct) then return "?" end
+    if math.abs(pct) < 0.05 then return "0%" end
+    return ("%+.1f%%"):format(pct)
+end
+
+-- Colors for a percent: green for a real upgrade, gray for a wash, red for a downgrade.
+function J.PercentColor(pct)
+    if not isNumber(pct) then return 0.6, 0.62, 0.68 end
+    if pct >= 0.5 then return 0.4, 0.95, 0.5 end
+    if pct <= -0.5 then return 1, 0.4, 0.4 end
+    return 0.7, 0.72, 0.78
+end

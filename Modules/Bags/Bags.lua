@@ -318,6 +318,9 @@ function B:Toggle(scope)
     if self.state == "CLAIMED" then
         local shown = not self.carriedWindow.frame:IsShown()
         self.client:CloseCarried()
+        -- The CloseAllBags hook above queued a "closed" sync that would run next frame and shut a
+        -- window we are opening right now; state what we want so the queued sync agrees.
+        self.client:QueueStockSync(shown)
         self:SetCarriedShown(shown)
         return
     end

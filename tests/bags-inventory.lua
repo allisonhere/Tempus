@@ -124,6 +124,31 @@ do
     local owned = I.Project(ammoSnap, "GRID", "", true, { customItems = { [11] = "Fishing" } })
     assert(#owned.sections == 1, "an ammo item you put in your own category is not forced down")
 
+    -- Empty slots of a quiver or ammo pouch follow the ammo to the bottom; other empty slots stay.
+    local quiverItems = {
+        ["CARRIED:0:1"] = { itemID = 13, name = "Sword", classID = 2, quality = 3, itemLevel = 10 },
+        ["CARRIED:0:2"] = { bagFamily = 0 },
+        ["CARRIED:0:3"] = { itemID = 14, name = "Linen", classID = 7, quality = 1, customTail = true },
+        ["CARRIED:1:1"] = { bagFamily = 1 },
+        ["CARRIED:1:2"] = { itemID = 11, name = "Arrows", classID = 6, quality = 1, bagFamily = 1 },
+        ["CARRIED:1:3"] = { bagFamily = 2 },
+        ["CARRIED:1:4"] = { bagFamily = 8 },
+    }
+    local quiverSnap = I.Snapshot("CARRIED", more, function(l) return quiverItems[I.Key(l)] end)
+    local quiver = I.Project(quiverSnap, "GRID", "", true, { customItems = { [14] = "Reagent" } })
+    assert(Keys(quiver, 1) == "CARRIED:0:1,CARRIED:0:2,CARRIED:1:4",
+        "grid: plain and other special empty slots stay in the main grid")
+    assert(Keys(quiver, 2) == "CARRIED:1:2,CARRIED:1:1,CARRIED:1:3,CARRIED:0:3",
+        "grid: empty quiver and pouch slots sit after the ammo and before the next bottom category")
+    local sortedQuiver = I.Project(quiverSnap, "GRID", "", true, { sort = true })
+    assert(Keys(sortedQuiver, 1) == "CARRIED:0:1,CARRIED:0:3,CARRIED:0:2,CARRIED:1:4"
+        and Keys(sortedQuiver, 2) == "CARRIED:1:2,CARRIED:1:1,CARRIED:1:3", "grid: the same holds when sorting")
+    local hidden = I.Project(quiverSnap, "GRID", "", false)
+    assert(Keys(hidden, 2) == "CARRIED:1:2", "grid: with empty slots hidden only the ammo is in the bottom block")
+    local emptyQuiver = I.Snapshot("CARRIED", { more[4], more[5] }, function() return { bagFamily = 1 } end)
+    local onlyEmpty = I.Project(emptyQuiver, "GRID", "", true)
+    assert(onlyEmpty.sections[1].count == 0 and onlyEmpty.sections[2].count == 2, "grid: an empty quiver still goes to the bottom")
+
     local folded = I.Project(snap, "CATEGORIES", "", false, { collapsed = { EQUIPMENT = true } })
     local equipment
     for _, section in ipairs(folded.sections) do if section.key == "EQUIPMENT" then equipment = section end end

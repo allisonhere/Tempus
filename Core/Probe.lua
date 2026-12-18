@@ -944,3 +944,104 @@ function T:RunMeterProbe()
     TempusDB.probe.meter = out
     return #out, #names
 end
+
+-- Network probe (/tempus probe net): can two Tempus clients find each other on this client? It registers an
+-- addon message prefix, sends one hidden ping on every chat type (the whisper goes to yourself), joins two
+-- throwaway chat channels (one inside the typed command, one from a timer, to learn whether joining needs a
+-- key press), pings those too, and listens for its own pings coming back. The channels are left again after a
+-- few seconds; their join and leave lines are the only thing chat shows. Results land in TempusDB.probe.net.
+local NET_PREFIX = "TempusNet"
+local NET_CHANNELS = { key = "TempusProbeA", timer = "TempusProbeB" }
+local NET_TYPES = { "GUILD", "PARTY", "RAID", "INSTANCE_CHAT", "SAY", "YELL", "WHISPER" }
+local NET_APIS = { "C_ChatInfo.SendAddonMessage", "C_ChatInfo.SendAddonMessageLogged", "C_ChatInfo.RegisterAddonMessagePrefix",
+    "C_ChatInfo.GetChannelRosterInfo", "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted", "C_ChatInfo.InChatMessagingLockdown",
+    "JoinTemporaryChannel", "JoinChannelByName", "LeaveChannelByName", "GetChannelName", "GetChannelDisplayInfo", "ListChannelByName" }
+local netFrame
+
+-- What a call answered, as text: its first three results, "nothing", or the error.
+local function Answer(ok, ...)
+    if not ok then return "error: " .. tostring((...)) end
+    local n = select("#", ...)
+    if n == 0 then return "nothing" end
+    local out = {}
+    for i = 1, math.min(n, 3) do out[i] = tostring((select(i, ...))) end
+    return table.concat(out, ",")
+end
+
+local function ChannelId(name)
+    if type(GetChannelName) ~= "function" then return 0 end
+    local ok, id = pcall(GetChannelName, name)
+    return ok and type(id) == "number" and id or 0
+end
+
+-- One line for chat: what each send answered (0 is "sent"), which pings came back, and how the channels went.
+function T.NetProbeSummary(net)
+    if net.verdict then return "net probe: " .. net.verdict end
+    local function Sorted(t, fmt)
+        local keys, out = {}, {}
+        for k in pairs(t) do keys[#keys + 1] = k end
+        table.sort(keys)
+        for i, k in ipairs(keys) do out[i] = fmt(k, t[k]) end
+        return #out > 0 and table.concat(out, " ") or "none"
+    end
+    return ("net probe: sent %s | heard back %s | channels %s"):format(
+        Sorted(net.sent, function(k, v) return k .. "=" .. v end),
+        Sorted(net.heard, function(k) return k end),
+        Sorted(net.joined, function(k, v) return ("%s:%s"):format(k, (v.id or 0) > 0 and "joined" or "no") end))
+end
+
+function T:RunNetProbe()
+    TempusDB.probe = TempusDB.probe or {}
+    local net = { at = date("%Y-%m-%d %H:%M:%S"), apis = {}, sent = {}, heard = {}, notices = {}, joined = {} }
+    TempusDB.probe.net = net
+    for _, path in ipairs(NET_APIS) do net.apis[path] = type(Lookup(path)) end
+    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    local register = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix
+    if type(send) ~= "function" or type(register) ~= "function" then
+        net.verdict = "this client has no addon messages"
+        return net
+    end
+    net.prefix = Answer(pcall(register, NET_PREFIX))
+    local byName = {}
+    for which, name in pairs(NET_CHANNELS) do byName[name] = which end
+    netFrame = netFrame or CreateFrame("Frame")
+    netFrame:RegisterEvent("CHAT_MSG_ADDON")
+    netFrame:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
+    netFrame:SetScript("OnEvent", function(_, event, a1, a2, a3, _, _, _, _, _, a9)
+        if event == "CHAT_MSG_ADDON" then
+            -- A ping's text is the chat type it was sent on; a3 is the chat type it arrived on.
+            if a1 == NET_PREFIX then net.heard[tostring(a2)] = tostring(a3) end
+        elseif byName[a9] then
+            net.notices[#net.notices + 1] = byName[a9] .. " " .. tostring(a1)
+        end
+    end)
+
+    local join = JoinTemporaryChannel or JoinChannelByName
+    local function Join(which)
+        net.joined[which] = { call = type(join) == "function" and Answer(pcall(join, NET_CHANNELS[which])) or "no join function" }
+    end
+    Join("key")
+    C_Timer.After(0.2, function() Join("timer") end)
+    local me = UnitName("player")
+    for _, kind in ipairs(NET_TYPES) do
+        net.sent[kind] = Answer(pcall(send, NET_PREFIX, kind, kind, kind == "WHISPER" and me or nil))
+    end
+    -- Joining takes a moment to be confirmed by the server.
+    C_Timer.After(3, function()
+        for which, name in pairs(NET_CHANNELS) do
+            local id = ChannelId(name)
+            net.joined[which].id = id
+            if id > 0 then net.sent["CHANNEL:" .. which] = Answer(pcall(send, NET_PREFIX, "CHANNEL:" .. which, "CHANNEL", id)) end
+        end
+    end)
+    C_Timer.After(7, function()
+        for _, name in pairs(NET_CHANNELS) do
+            if ChannelId(name) > 0 and type(LeaveChannelByName) == "function" then pcall(LeaveChannelByName, name) end
+        end
+        netFrame:UnregisterAllEvents()
+        net.done = true
+        T:Print("%s", T.NetProbeSummary(net))
+        T:Print("net probe done. /reload so it is saved to disk.")
+    end)
+    return net
+end

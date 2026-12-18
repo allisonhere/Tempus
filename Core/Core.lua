@@ -804,7 +804,7 @@ local DEV_HELP = {
     { "cpu [seconds|off]", "measure CPU use per addon (turns profiling on first)" },
     { "fps", "frame rate test" },
     { "skinreport", "which Blizzard frames are skinned" },
-    { "probe [dps|group|meter|lockdown|chat|auras|api|swing|new|off]", "record client facts for bug reports" },
+    { "probe [dps|group|meter|lockdown|chat|auras|api|swing|new|net|off]", "record client facts for bug reports" },
     { "bagdump, inkdump, trackerdump", "save frame layouts to SavedVariables" },
 }
 function T:PrintHelp(topic)
@@ -1071,6 +1071,10 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "probe" and (fullMsg or ""):lower():match("^%s*probe%s+new") then
         T:RunNewProbe()
         T:Print("probe of newer client features recorded. /reload so it is saved to disk.")
+    elseif msg == "probe" and (fullMsg or ""):lower():match("^%s*probe%s+net") then
+        local net = T:RunNetProbe()
+        if net.verdict then T:Print("%s", T.NetProbeSummary(net))
+        else T:Print("net probe running: it joins and leaves two test channels (chat shows those lines) and reports in 7 seconds.") end
     elseif msg == "probe" and (fullMsg or ""):lower():match("^%s*probe%s+off") then
         if TempusDB.probe then TempusDB.probe = nil end
         T:Print("probe data cleared and login probing off.")

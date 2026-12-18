@@ -20,6 +20,18 @@ assert(tags(tiny) == "" and tags(none) == "", "a tiny gain or an unscored item g
 V.Tag({ big, value }, 1000 * G)
 assert(tags(big) == "Biggest upgrade" and not tags(value):find("afford"), tags(value))
 
+-- A craft whose material cost is unknown carries price 0; it is not the affordable or the cheap one.
+local dear = { price = 100 * G, worth = 50, rank = 5 }
+local deal = { price = 4 * G, worth = 20, rank = 10 }
+local unknown = { price = 0, costKnown = false, worth = 30, rank = 3 }
+local cheap = { price = 1 * G, worth = 6, rank = 6 }
+V.Tag({ dear, deal, unknown, cheap }, 10 * G)
+assert(tags(unknown) == "", "no price, no price verdict: " .. tags(unknown))
+assert(tags(deal):find("Best you can afford") and tags(cheap) == "Small upgrade", tags(deal) .. " / " .. tags(cheap))
+local known = { price = 0, costKnown = true, worth = 30, rank = 3 }
+V.Tag({ dear, deal, known }, 10 * G)
+assert(tags(known):find("Best you can afford"), "a craft known to cost nothing still counts: " .. tags(known))
+
 -- Tags are reset on every call, and an empty list is fine.
 V.Tag({ big, value }, nil)
 assert(tags(big) == "Biggest upgrade" and tags(value) == "Best value", tags(value))

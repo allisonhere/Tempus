@@ -7,7 +7,9 @@ local level, money = 60, 10 ^ 9
 UnitLevel = function() return level end
 GetMoney = function() return money end
 TempusDB = {}
-C_Timer = { After = function(_, fn) fn() end }
+-- Short waits run at once; long ones are held in `timers` for a test to run.
+local timers = {}
+C_Timer = { After = function(delay, fn) if delay >= 1 then timers[#timers + 1] = fn else fn() end end }
 local T = { accent = { 0.2, 0.7, 1 }, db = { market = { staleDays = 3, upgradeMinGain = 1, upgradeAffordable = false } },
     Num = function(v) return type(v) == 'number' end, issecret = function() return false end,
     ModuleEnabled = function() return true end, Print = function() end,
@@ -753,3 +755,193 @@ M.FindAll = realFind
 ps:Hide()
 T.GearAdvisor.Api, T.GearAdvisor.Sources, T.GearAdvisor.Equip, T.GearAdvisor.Judge, T.Professions = nil, nil, nil, nil, nil
 print('ok: sources and loading')
+
+-- Regressions. The module is loaded afresh with frames that deliver the events they registered for, so what
+-- the game would tell the addon can be played back.
+do
+    local frames = {}
+    local plainFrame = Frame
+    CreateFrame = function()
+        local f = plainFrame()
+        f.events = {}
+        function f:RegisterEvent(event) self.events[event] = true end
+        function f:UnregisterEvent(event) self.events[event] = nil end
+        frames[#frames + 1] = f
+        return f
+    end
+    local function Fire(event, ...)
+        for _, f in ipairs(frames) do
+            if f.events[event] then f.OnEvent(f, event, ...) end
+        end
+    end
+    assert(loadfile('Modules/Market/Upgrades.lua'))('Tempus', T)
+    M.upgradePanel, M.upgradeTimer, M.askTimer = nil, nil, nil
+    timers, requests = {}, {}
+    time = function() return 2000000 end
+    local gear = {}
+    C_Item.GetItemInfoInstant = function(id) local i = gear[id]; if i then return id, 'x', 'y', i[3], 'icon', i[1], i[2] end end
+    C_Item.GetItemInfo = function(id) local i = gear[id]; if i and i[4] then return 'n' .. id, nil, 1, i[4], i[5] end end
+    C_Item.GetDetailedItemLevelInfo = function(a)
+        if type(a) == 'string' then return worn[tonumber(a:match('worn:(%d+)'))] end
+    end
+    C_Item.GetItemStats, GetInventoryItemID = nil, nil
+    UnitClass = function() return 'Warrior', 'WARRIOR' end
+    local db = T.db.market
+    local function Has(list, id) for _, e in ipairs(list) do if e.id == id then return true end end return false end
+
+    -- Twelve helms, +1 to +12 item levels, 1g to 12g.
+    worn = { [1] = 50 }
+    local helms = {}
+    for i = 1, 12 do gear[800 + i] = { 4, 4, 'INVTYPE_HEAD', 50 + i, 40 }; helms[800 + i] = i * G end
+
+    -- A reversed sort lists the same best eight, the other way round.
+    Seed(helms)
+    db.upgradeSort = 'GAIN_REV'
+    Same(Ids((M:FindUpgrades())), { 805, 806, 807, 808, 809, 810, 811, 812 })
+    db.upgradeSort = 'BIGGEST_REV'
+    Same(Ids((M:FindUpgrades())), { 805, 806, 807, 808, 809, 810, 811, 812 })
+    db.upgradeSort = 'CHEAPEST_REV'
+    Same(Ids((M:FindUpgrades())), { 808, 807, 806, 805, 804, 803, 802, 801 })
+    db.upgradeSort = 'NAME_REV'
+    Same(Ids((M:FindUpgrades())), { 812, 811, 810, 809, 808, 807, 806, 805 })
+
+    -- The budget plan looks at the whole scan, whatever the window's sort and the auction house filters are.
+    db.upgradeSort = 'CHEAPEST'
+    Same(Ids(M:BuildPlan(1000 * G).picks), { 812 })
+    db.upgradeSort = 'VALUE'
+    AuctionHouseFrame = { CategoriesList = { GetCategoryFilterData = function() return { { classID = 2, subClassID = 15 } } end } }
+    assert(#(M:FindUpgrades()) == 0, 'the window follows the category picked in the auction house')
+    Same(Ids(M:BuildPlan(1000 * G).picks), { 812 })
+    AuctionHouseFrame = nil
+
+    -- A price exactly as old as the stale setting is old everywhere: marked in its row and ranked down.
+    Seed({ [812] = 4 * G })
+    TempusDB.auctions['Realm-Horde'].items[812].t = 2000000 - 3 * 86400
+    local old = M:FindUpgrades()[1]
+    assert(old.age == 3 and M.SourceText(old, db.staleDays):find('(old)', 1, true), 'marked old in its row')
+    assert(math.abs(old.rank - 12 / 2 * 0.85) < 1e-9, 'and ranked as an old price: ' .. old.rank)
+
+    -- An off-hand-only weapon is not offered to a character who cannot dual wield, bought or owned.
+    gear[820] = { 2, 7, 'INVTYPE_WEAPONOFFHAND', 45, 40 }
+    gear[821] = { 2, 7, 'INVTYPE_WEAPONOFFHAND', 46, 40 }
+    gear[822] = { 4, 6, 'INVTYPE_SHIELD', 44, 40 }
+    gear[823] = { 4, 4, 'INVTYPE_HEAD', 58, 40 }
+    gear[824] = { 4, 4, 'INVTYPE_LEGS', 60, 40 }
+    gear[825] = { 4, 4, 'INVTYPE_LEGS', 55, 40 }
+    gear[826] = { 4, 4, 'INVTYPE_LEGS', 52, 40 }
+    local owned, crafted = {}, {}
+    T.GearAdvisor.Sources = { Owned = function() return owned end, Crafted = function() return crafted end }
+    local judged = {
+        ['item:821'] = { upgrade = 5, slot = 17, replaces = { 17 } },
+        ['item:822'] = { upgrade = 7, slot = 16, replaces = { 16, 17 } },   -- a shield while a two-hander is worn
+        ['item:823'] = { upgrade = 6, slot = 1, replaces = { 1 } },
+        ['item:824'] = { upgrade = 30, slot = 7, replaces = { 7 } },
+        ['item:825'] = { upgrade = 9, slot = 7, replaces = { 7 } },
+        ['item:826'] = { upgrade = 4, slot = 7, replaces = { 7 } },
+    }
+    T.GearAdvisor.Api = { ScoreItem = function(link) return judged[link] end, RegisterCallback = function() end }
+    worn = { [1] = 50, [16] = 40 }
+    Seed({ [820] = 1 * G })
+    owned = { { id = 821, link = 'item:821', source = 'bags', cost = 0 } }
+    UnitClass = function() return 'Paladin', 'PALADIN' end
+    assert(not Has((M:FindUpgrades()), 820), 'a paladin is not offered an off-hand sword from the auction house')
+    assert(not Has((M:FindOther()), 821), 'nor one from the bags')
+    assert(#M:BuildPlan(1000 * G).picks == 0, 'nor in the budget plan')
+    UnitClass = function() return 'Warrior', 'WARRIOR' end
+    assert(Has((M:FindUpgrades()), 820) and Has((M:FindOther()), 821), 'a warrior, who dual wields, is')
+
+    -- The budget plan fills two hands as the character can: a one-hander beside a main-hand weapon only
+    -- for a dual wielder.
+    gear[840] = { 2, 7, 'INVTYPE_WEAPON', 50, 40 }
+    gear[841] = { 2, 7, 'INVTYPE_WEAPONMAINHAND', 48, 40 }
+    Seed({ [840] = 1 * G, [841] = 1 * G })
+    local function PlanIds() local t = Ids(M:BuildPlan(1000 * G).picks) table.sort(t) return t end
+    Same(PlanIds(), { 840, 841 })
+    UnitClass = function() return 'Paladin', 'PALADIN' end
+    Same(PlanIds(), { 840 })
+    UnitClass = function() return 'Warrior', 'WARRIOR' end
+
+    -- Equip from the bags: an item that changes both hands is handed to the game without a slot.
+    owned = { { id = 822, link = 'item:822', source = 'bags', cost = 0 }, { id = 823, link = 'item:823', source = 'bags', cost = 0 } }
+    local calls = {}
+    EquipItemByName = function(...) calls[#calls + 1] = { n = select('#', ...), ... } end
+    local other = {}
+    for _, e in ipairs((M:FindOther())) do other[e.id] = e end
+    M:ActOn(other[822])
+    assert(calls[1][1] == 'item:822' and calls[1].n == 1, 'a shield that takes off a two-hander is not sent to the main hand')
+    M:ActOn(other[823])
+    assert(calls[2][1] == 'item:823' and calls[2][2] == 1, 'a helm still goes to its slot')
+    EquipItemByName = nil
+
+    -- The price settings apply to crafts whose cost is known; what you own and crafts of unknown cost stay.
+    Seed({})
+    owned = { { id = 823, link = 'item:823', source = 'bags', cost = 0 } }
+    crafted = { { id = 824, link = 'item:824', source = 'craft', cost = 300 * G, profession = 'Blacksmithing' },
+        { id = 825, link = 'item:825', source = 'craft', cost = 2 * G, profession = 'Blacksmithing' },
+        { id = 826, link = 'item:826', source = 'craft', profession = 'Blacksmithing' } }
+    local function OtherIds() local t = Ids((M:FindOther())) table.sort(t) return t end
+    Same(OtherIds(), { 823, 824, 825, 826 })
+    db.upgradeMaxGold = 10
+    Same(OtherIds(), { 823, 825, 826 })
+    db.upgradeMaxGold = 0
+    db.upgradeAffordable = true; money = 1 * G
+    Same(OtherIds(), { 823, 826 })
+    db.upgradeAffordable = false; money = 10 ^ 9
+    -- A craft of unknown cost is not called affordable or cheap.
+    crafted = { crafted[3], crafted[2] }
+    owned = {}
+    Seed({ [812] = 500 * G })
+    judged['item:826'].upgrade = 8
+    local tagged = {}
+    money = 5 * G
+    for _, e in ipairs((M:FindAll())) do tagged[e.id] = table.concat(e.tags or {}, '|') end
+    money = 10 ^ 9
+    assert(tagged[812]:find('Biggest upgrade') and not tagged[826]:find('afford') and not tagged[826]:find('Small'), tagged[826])
+    assert(tagged[825]:find('Best you can afford'), 'the craft with a real cost is the one you can afford: ' .. tagged[825])
+    T.GearAdvisor.Api, T.GearAdvisor.Sources = nil, nil
+
+    -- Reaching the skill an item needs lists it without a reload.
+    local needs = { { 'Helm', '', 1, 1, 1 }, { 'Requires Blacksmithing (225)', '', 1, 0.1, 0.1 } }
+    gear[833] = { 4, 4, 'INVTYPE_HEAD', 61, 40 }
+    M.TipLines = function(link) return link == 'item:833' and needs or {} end
+    Seed({ [833] = 4 * G })
+    assert(not Has((M:FindUpgrades()), 833), 'hidden while the skill is short')
+    needs[2] = { 'Requires Blacksmithing (225)', '', 1, 1, 1 }
+    assert(not Has((M:FindUpgrades()), 833), 'the answer is remembered until your skills change')
+    Fire('SKILL_LINES_CHANGED')
+    assert(Has((M:FindUpgrades()), 833), 'listed once the skill is reached')
+    M.TipLines = function() return {} end
+
+    -- The budget plan with the window closed: an item the game cannot load stops counting as loading.
+    gear[830] = { 4, 4, 'INVTYPE_LEGS', nil, 40 }
+    Seed({ [830] = 1 * G })
+    local _, loading = M:BuildPlan(10 * G)
+    assert(loading == 1 and requests[#requests] == 830, 'asked for')
+    Fire('ITEM_DATA_LOAD_RESULT', 830, false)
+    _, loading = M:BuildPlan(10 * G)
+    assert(loading == 0, 'the failed item is no longer waited for: ' .. loading)
+
+    -- A request that gets no answer is repeated while the window is open: one more refresh is booked.
+    gear[831] = { 4, 4, 'INVTYPE_LEGS', nil, 40 }
+    Seed({ [831] = 1 * G })
+    timers, requests = {}, {}
+    M:ToggleUpgrades()
+    local win = M.upgradePanel
+    assert(win.status.text == 'Loading item data (1 left)...' and #requests == 1 and #timers == 1, 'one refresh booked: ' .. #timers)
+    M:RefreshUpgrades()
+    assert(#timers == 1, 'never two at a time')
+    time = function() return 2000020 end
+    table.remove(timers)()
+    assert(#requests == 2 and requests[2] == 831, 'the item is asked for again')
+    assert(#timers == 1, 'and again later while it is still missing')
+    gear[831][4] = 60
+    table.remove(timers)()
+    assert(win.status.text == '' and #timers == 0, 'nothing pending, nothing booked')
+    gear[832] = { 4, 4, 'INVTYPE_LEGS', nil, 40 }
+    Seed({ [832] = 1 * G })
+    win:Hide()
+    M:RefreshUpgrades()
+    assert(#timers == 0, 'a closed window books nothing')
+    time = function() return 2000000 end
+    print('ok: regressions')
+end

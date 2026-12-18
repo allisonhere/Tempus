@@ -97,6 +97,7 @@ assert(J.Evaluate(Ctx({ tank = false }), huge2h).upgradePct > 0, "others may sti
 worn[16], worn[17] = Item(27, "INVTYPE_2HWEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 }), nil     -- 100
 local rs = J.Evaluate(Ctx(), shield)
 assert(rs.upgrade == 40 - 100 and rs.note == "Takes off your two-hander", "a shield against a worn two-hander")
+assert(rs.slot == 17 and rs.replaces[1] == 16 and rs.replaces[2] == 17, "it sits in the off hand, and both hands change")
 
 -- Ranged weapons use the ranged DPS weight.
 local bow = Item(28, "INVTYPE_RANGED", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 2 })
@@ -239,6 +240,53 @@ assert(J.EnchantID("item:5:12:3") == 12 and J.EnchantID("item:5::3") == nil and 
 for k in pairs(worn) do worn[k] = nil end
 local naked = J.Evaluate(Ctx(), head2)
 assert(naked.upgradePct == 100 and naked.characterScore == 0, "no gear: a clean 100%")
+
+-- A second copy of a worn item. The link alone cannot tell the two apart, so the caller says it is a spare:
+-- it is then judged for the slots that do not hold the worn one.
+local sword = Item(80, "INVTYPE_WEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 })                 -- 50
+local dagger = Item(81, "INVTYPE_WEAPON", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 2 })                -- 20
+worn[16], worn[17] = sword, dagger
+local asWorn = J.Evaluate(Ctx(), sword)
+assert(asWorn.equipped and asWorn.slot == 16 and asWorn.upgrade == 0, "nothing said: it is the worn sword")
+local second = J.Evaluate(Ctx(), sword, true)
+assert(not second.equipped and second.slot == 17 and second.upgrade == 30 and second.equippedLink == dagger,
+    "a second sword goes in the off hand, over the dagger")
+local noDual = J.Evaluate(Ctx({ dual = false }), sword, true)
+assert(not noDual.equipped and noDual.upgrade == 0 and noDual.upgradePct == 0, "without dual wield there is no other hand")
+worn[16], worn[17] = nil, nil
+local band = Item(82, "INVTYPE_FINGER", { ITEM_MOD_STRENGTH_SHORT = 20 })
+local weak = Item(83, "INVTYPE_FINGER", { ITEM_MOD_STRENGTH_SHORT = 5 })
+worn[11], worn[12] = band, weak
+local otherRing = J.Evaluate(Ctx(), band, true)
+assert(otherRing.slot == 12 and otherRing.upgrade == 15 and otherRing.equippedLink == weak, "a second ring replaces the other ring")
+worn[11], worn[12] = weak, band
+assert(J.Evaluate(Ctx(), band, true).slot == 11, "whichever slot the worn copy is in")
+worn[11], worn[12] = band, nil
+assert(J.Evaluate(Ctx(), band, true).upgrade == 20, "an empty second slot takes the whole ring")
+worn[11], worn[12] = band, band
+local third = J.Evaluate(Ctx(), band, true)
+assert(third.upgrade == 0 and third.upgradePct == 0 and not third.equipped, "both slots hold it already: a third is no gain")
+worn[11], worn[12] = nil, nil
+-- Only one of a unique item can be worn, so its spare is no gain even with the other slot empty.
+local charm = Item(84, "INVTYPE_TRINKET", { ITEM_MOD_STRENGTH_SHORT = 20 }, { unique = true })
+worn[13] = charm
+local spareCharm = J.Evaluate(Ctx(), charm, true)
+assert(spareCharm.upgrade == 0 and spareCharm.upgradePct == 0, "a unique trinket is not worn twice")
+worn[13] = nil
+-- One slot and it holds the copy.
+worn[1] = head1
+assert(J.Evaluate(Ctx(), head1, true).upgrade == 0, "a spare of the worn helm is no gain")
+
+-- A worn item the game has not loaded scores nothing, so the result says its numbers cannot be trusted.
+worn[1], worn[5] = head1, chest
+local function Unloaded(kind)
+    return Ctx({ [kind] = function(link) if link ~= head1 then return items[link] and items[link][kind] end end })
+end
+assert(J.Evaluate(Unloaded("stats"), head2).incomplete == true, "the worn helm's stats are missing")
+assert(J.Evaluate(Unloaded("info"), head2).incomplete == true, "the worn helm's item data is missing")
+assert(J.Evaluate(Unloaded("info"), chest).incomplete == true, "also when the item asked about is the worn one")
+assert(J.Evaluate(Ctx(), head2).incomplete == nil, "everything loaded")
+for k in pairs(worn) do worn[k] = nil end
 
 assert(J.PercentText(4.234) == "+4.2%" and J.PercentText(-1.3) == "-1.3%" and J.PercentText(0.01) == "0%")
 print("PASS: gear judge")

@@ -30,6 +30,25 @@ assert(ids(B.Plan(hands, 20 * G, groups)) == "10", "a two-hander beats a weapon 
 hands[1].worth = 9
 assert(ids(B.Plan(hands, 20 * G, groups)) == "11,12", "a weapon plus shield beats a weaker two-hander (12 against 9)")
 
+-- Two hands hold two things: one in the main hand, one in the off hand. A one-hander goes in the main hand,
+-- and in the off hand only for a character who can dual wield.
+local allHands = { "weapon", "mainhand", "twohand", "offhand", "shield", "held" }
+local five = {
+    { id = 4, group = "weapon", price = G, worth = 9 },
+    { id = 5, group = "mainhand", price = G, worth = 8 },
+    { id = 3, group = "offhand", price = G, worth = 5 },
+    { id = 1, group = "shield", price = G, worth = 6 },
+    { id = 2, group = "held", price = G, worth = 4 },
+}
+local one = B.Plan(five, 100 * G, allHands)
+assert(ids(one) == "1,4" and one.worth == 15, "a one-hander and a shield, not five items for two hands: " .. ids(one))
+local two = B.Plan(five, 100 * G, allHands, true)
+assert(ids(two) == "4,5" and two.worth == 17, "a dual wielder holds the one-hander in the off hand: " .. ids(two))
+assert(ids(B.Plan(five, 100 * G, { "held", "shield", "offhand", "mainhand", "weapon" })) == "1,4", "whatever order the groups are decided in")
+five[#five + 1] = { id = 6, group = "twohand", price = G, worth = 16 }
+assert(ids(B.Plan(five, 100 * G, allHands)) == "6", "a two-hander worth more than any pair is taken alone")
+assert(ids(B.Plan(five, 100 * G, allHands, true)) == "4,5", "but not when a dual wielder's pair beats it")
+
 -- Rings and trinkets can take two; the same item twice is not offered, and a third is dropped.
 local rings = {
     { id = 20, group = "finger", price = 2 * G, worth = 5 },

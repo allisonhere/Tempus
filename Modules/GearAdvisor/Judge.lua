@@ -133,9 +133,17 @@ local function SameItem(a, b)
     return x ~= nil and x == y
 end
 
+-- The first slot among an option's that holds exactly this item, or nil.
+local function Holds(option, worn, link)
+    for _, slot in ipairs(option.replaces) do
+        if worn[slot] and SameItem(worn[slot].link, link) then return slot end
+    end
+end
+
 -- Which slots a new item would take, as a list of options. An option is { replaces = { slot, ... } }: the
--- slots whose items stop being worn if this option is chosen. `mainIsTwoHand` says the worn main hand
--- is a two-hander (it fills both hands).
+-- slots whose items stop being worn if this option is chosen. The item goes in the first of them, unless
+-- the option names another `slot`. `mainIsTwoHand` says the worn main hand is a two-hander (it fills both
+-- hands).
 local function Options(loc, dual, mainIsTwoHand)
     if loc == "INVTYPE_2HWEAPON" then return { { replaces = { MAIN, OFF } } } end
     if loc == "INVTYPE_WEAPON" then
@@ -144,7 +152,8 @@ local function Options(loc, dual, mainIsTwoHand)
     end
     if loc == "INVTYPE_WEAPONMAINHAND" then return { { replaces = { MAIN } } } end
     if loc == "INVTYPE_SHIELD" or loc == "INVTYPE_HOLDABLE" or loc == "INVTYPE_WEAPONOFFHAND" then
-        if mainIsTwoHand then return { { replaces = { MAIN, OFF } } } end
+        -- The two-hander comes off, but the item still sits in the off hand: the main hand is left empty.
+        if mainIsTwoHand then return { { replaces = { MAIN, OFF }, slot = OFF } } end
         return { { replaces = { OFF } } }
     end
     local slots = R.SLOTS[loc]
@@ -161,8 +170,12 @@ end
 --   info(link) -> { itemID, classID, subClassID, equipLoc, minLevel, unique, setID, setName } or nil when
 --                 not loaded yet (setID and setName only for set pieces; setName may be missing)
 --   canUse(info) -> bool   (armor and weapon types; level is reported, not enforced)
--- Returns a result table, or nil and a reason from J.REASONS.
-function J.Evaluate(ctx, link)
+-- `spare` says the link is a copy the character does not wear (in the bags, a reward, loot). A copy of a worn
+-- item is then judged for the slots that do not hold the worn one, so a second identical ring can be worth
+-- wearing; without it the link is taken for the worn item itself.
+-- Returns a result table, or nil and a reason from J.REASONS. The result has `incomplete = true` when a worn
+-- item was not loaded yet: it counted as nothing, so the numbers are too high and should not be kept.
+function J.Evaluate(ctx, link, spare)
     if type(link) ~= "string" or not link:find("item:", 1, true) then return nil, "BAD_LINK" end
     if not (ctx and ctx.ready and ctx.weights) then return nil, "NOT_READY" end
     local info = ctx.info(link)
@@ -180,12 +193,17 @@ function J.Evaluate(ctx, link)
     -- What is worn, slot by slot.
     local worn = {}
     local characterScore = 0
+    local incomplete
     for _, slot in ipairs(J.WORN_SLOTS) do
         local wornLink = ctx.worn(slot)
         if wornLink then
-            local st = ctx.stats(wornLink) or {}
+            -- Stats are asked for only once the item has loaded, as for the new item: before that the game
+            -- may hand back an empty list, which the context would keep.
+            local wornInfo = ctx.info(wornLink)
+            local st = wornInfo and ctx.stats(wornLink)
+            if not st then incomplete, st = true, {} end
             local score = J.StatsScore(st, weights, slot == RANGED)
-            worn[slot] = { link = wornLink, stats = st, score = score, info = ctx.info(wornLink) }
+            worn[slot] = { link = wornLink, stats = st, score = score, info = wornInfo }
             characterScore = characterScore + score
         end
     end
@@ -198,19 +216,30 @@ function J.Evaluate(ctx, link)
     local options = Options(loc, ctx.dual, mainIsTwoHand)
     if not options then return nil, "NOT_EQUIPPABLE" end
 
-    -- Exactly this item already worn: nothing to compare.
+    -- Exactly this item already worn: nothing to compare. A spare copy still has the slots that do not hold
+    -- the worn one, unless only one of it can be worn.
+    local held
     for _, option in ipairs(options) do
-        for _, slot in ipairs(option.replaces) do
-            if worn[slot] and SameItem(worn[slot].link, link) then
-                return {
-                    status = "OK", upgradePct = 0, upgrade = 0, itemScore = itemScore, equippedScore = itemScore,
-                    equippedLink = worn[slot].link, slot = slot, equipped = true, spec = ctx.role, specName = ctx.roleLabel,
-                    characterScore = characterScore, newCharacterScore = characterScore, itemID = info.itemID,
-                    equippedItemID = info.itemID, replaces = { slot }, parts = {}, unscored = {}, estimate = true,
-                    warnings = {}, perks = {},
-                }
+        held = Holds(option, worn, link)
+        if held then break end
+    end
+    if held then
+        local free = {}
+        if spare and not info.unique then
+            for _, option in ipairs(options) do
+                if not Holds(option, worn, link) then free[#free + 1] = option end
             end
         end
+        if #free == 0 then
+            return {
+                status = "OK", upgradePct = 0, upgrade = 0, itemScore = itemScore, equippedScore = itemScore,
+                equippedLink = worn[held].link, slot = held, equipped = not spare, spec = ctx.role, specName = ctx.roleLabel,
+                characterScore = characterScore, newCharacterScore = characterScore, itemID = info.itemID,
+                equippedItemID = info.itemID, replaces = { held }, parts = {}, unscored = {}, estimate = true,
+                warnings = {}, perks = {}, incomplete = incomplete,
+            }
+        end
+        options = free
     end
 
     -- A unique item you wear can only replace itself (the same item in the other ring or trinket slot).
@@ -282,10 +311,12 @@ function J.Evaluate(ctx, link)
 
     return {
         status = "OK", upgradePct = pct, upgrade = best.delta, itemScore = itemScore, equippedScore = best.old,
-        equippedLink = top and top.link, slot = best.option.replaces[1], equipped = false, spec = ctx.role, specName = ctx.roleLabel,
+        equippedLink = top and top.link, slot = best.option.slot or best.option.replaces[1], equipped = false,
+        spec = ctx.role, specName = ctx.roleLabel,
         characterScore = characterScore, newCharacterScore = characterScore + best.delta, itemID = info.itemID,
         equippedItemID = equippedItemID, replaces = best.option.replaces, parts = parts, unscored = unscored,
         note = note, requiredLevel = requiredLevel, estimate = true, warnings = warnings, perks = perks,
+        incomplete = incomplete,
     }
 end
 

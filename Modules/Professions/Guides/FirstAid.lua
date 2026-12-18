@@ -12,10 +12,8 @@ T.Professions.Guides.Add("First Aid", {
     materials = {
         { from = 1, to = 225, note = "Amounts are estimates; buy a few extra. The two potion lists below can replace part of the cloth if herbs are cheaper.",
           items = {
-              { id = 2589, count = 148, name = "Linen Cloth" },
-              { id = 2589, count = 32, name = "Linen Cloth" },
-              { id = 2592, count = 12, name = "Wool Cloth" },
-              { id = 2592, count = 151, name = "Wool Cloth" },
+              { id = 2589, count = 180, name = "Linen Cloth" },
+              { id = 2592, count = 163, name = "Wool Cloth" },
               { id = 4306, count = 141, name = "Silk Cloth" },
               { id = 4338, count = 19, name = "Mageweave Cloth" },
           } },

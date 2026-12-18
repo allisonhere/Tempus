@@ -594,13 +594,14 @@ end
 -- nil only re-checks the stock frames and can open our window but never close it (they stay hidden
 -- while ours is up, so "nothing shown" proves nothing).
 function Client:QueueStockSync(shown)
+    self.backpackClose = nil
     if shown ~= nil then self.syncDesired = shown end
     if self.syncQueued then return end
     self.syncQueued = true
     local function Run()
         self.syncQueued = nil
         local desired = self.syncDesired
-        self.syncDesired = nil
+        self.syncDesired, self.backpackClose, self.beforeBackpackClose = nil, nil, nil
         if desired == nil and self:StockBagsShown() then desired = true end
         if desired then self:SuppressStockBags() end
         if desired ~= nil and self.onStockSync then self.onStockSync(desired) end
@@ -645,12 +646,35 @@ function Client:Claim(onStockSync, isShown)
             end)
         end
     end
-    for _, name in ipairs({ "CloseAllBags", "CloseBackpack" }) do
-        if type(env[name]) == "function" then
-            env.hooksecurefunc(name, function() self:QueueStockSync(false) end)
-        end
+    -- A vendor, the bank, the mailbox and the auction house open the bags with OpenAllBags(frame) and close
+    -- them again with CloseAllBags(frame). As in the stock UI, that close only counts when the same frame
+    -- did the opening: bags the player already had open stay open.
+    if type(env.OpenAllBags) == "function" then
+        env.hooksecurefunc("OpenAllBags", function(frame)
+            if frame and not self.bagOpener and not (self.isShown and self.isShown()) then self.bagOpener = frame end
+            self:QueueStockSync()
+        end)
     end
-    for _, name in ipairs({ "ToggleBag", "OpenAllBags", "OpenBackpack", "OpenBag" }) do
+    if type(env.CloseBackpack) == "function" then
+        env.hooksecurefunc("CloseBackpack", function()
+            local before = self.syncDesired
+            self:QueueStockSync(false)
+            -- CloseAllBags closes the backpack on its way and lands here first; it may take this back.
+            self.backpackClose, self.beforeBackpackClose = true, before
+        end)
+    end
+    if type(env.CloseAllBags) == "function" then
+        env.hooksecurefunc("CloseAllBags", function(frame)
+            if frame and frame ~= self.bagOpener then
+                if self.backpackClose then self.syncDesired = self.beforeBackpackClose end
+                self.backpackClose, self.beforeBackpackClose = nil, nil
+                return
+            end
+            self.bagOpener = nil
+            self:QueueStockSync(false)
+        end)
+    end
+    for _, name in ipairs({ "ToggleBag", "OpenBackpack", "OpenBag" }) do
         if type(env[name]) == "function" then
             env.hooksecurefunc(name, function() self:QueueStockSync() end)
         end

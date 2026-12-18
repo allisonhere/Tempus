@@ -5,13 +5,14 @@
 --   local API = _G.TempusGearAdvisorAPI
 --   if API and API.IsReady() then
 --       local result, reason = API.ScoreItem(itemLink)          -- result.upgradePct, result.specName, ...
+--       API.ScoreItem(itemLink, true)                           -- a copy you do not wear: see Judge.Evaluate
 --   end
 --   API.RegisterCallback("SCORES_CHANGED", function() end)
 --   API.RequestScores(itemLink, "RAID", nil, function(player, result) end)   -- see Group.lua
 local _, T = ...
 local GA = T.GearAdvisor or {}
 T.GearAdvisor = GA
-local A = { callbacks = {}, cache = {}, cacheSize = 0 }
+local A = { callbacks = {}, cache = {}, spareCache = {}, cacheSize = 0 }
 GA.Api = A
 
 A.API_VERSION = 1
@@ -24,6 +25,9 @@ local function Call(fn, ...)
 end
 
 local function Num(v) return type(v) == "number" and v == v and not (T.issecret and T.issecret(v)) end
+
+-- Builds that tank with a shield: their weights value block, and the judge never offers them a two-hander.
+local SHIELD_TANK = { PROTECTION = true, ENHANCEMENT_TANK = true }
 
 -- Callbacks ----------------------------------------------------------------------------------------
 
@@ -49,7 +53,8 @@ local function InfoFor(link)
     local id, _, _, loc, _, classID, subClassID = Call(instant, link)
     if not Num(id) then return nil end
     loc = type(loc) == "string" and loc or ""
-    if loc == "" then return { itemID = id, classID = classID, subClassID = subClassID, equipLoc = "" } end
+    -- Potions, reagents and the like are known for what they are at once: nothing more needs loading.
+    if GA.Sources.NOT_GEAR[loc] then return { itemID = id, classID = classID, subClassID = subClassID, equipLoc = loc } end
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     -- The item set is the 16th value, past what Call hands back.
     local name, minLevel, setID
@@ -110,7 +115,7 @@ function A.Context()
     local wornCache, statsCache, infoCache = {}, {}, {}
     local ctx = {
         ready = true, class = class, level = level, role = role, roleLabel = label, roleWhy = why, source = source,
-        tank = role == "PROTECTION", weights = weights, dual = CanDual(),
+        tank = SHIELD_TANK[role] or false, weights = weights, dual = CanDual(),
         info = function(link)
             local info = infoCache[link]
             if info == nil then
@@ -148,27 +153,31 @@ function A.IsReady()
     return A.Context() ~= nil
 end
 
-local function Remember(link, result)
-    if A.cacheSize >= MAX_CACHE then A.cache, A.cacheSize = {}, 0 end
-    A.cache[link] = result
+-- A link judged as a spare copy and the same link judged as the worn item are two results.
+local function Remember(link, spare, result)
+    if A.cacheSize >= MAX_CACHE then A.cache, A.spareCache, A.cacheSize = {}, {}, 0 end
+    local cache = spare and A.spareCache or A.cache
+    cache[link] = result
     A.cacheSize = A.cacheSize + 1
 end
 
 -- The result for an item link, or nil and a reason (NOT_CACHED, NOT_USABLE, NOT_EQUIPPABLE, NOT_READY,
--- BAD_LINK, ERROR). Failures that can pass (an item not loaded yet) are not remembered.
-function A.ScoreItem(link)
+-- BAD_LINK, ERROR). Pass `spare` as true for a copy the character does not wear (in the bags, a quest
+-- reward, loot): see Judge.Evaluate. Failures that can pass (an item not loaded yet) are not remembered,
+-- and neither is a result worked out while a worn item was still loading.
+function A.ScoreItem(link, spare)
     if type(link) ~= "string" then return nil, "BAD_LINK" end
     if T.db and T.db.market and A.roleSetting ~= T.db.market.gearRole and A.ctx then A.Invalidate() end
-    local cached = A.cache[link]
+    local cached = (spare and A.spareCache or A.cache)[link]
     if cached then return cached end
     local ctx = A.Context()
     if not ctx then return nil, "NOT_READY" end
-    local ok, result, reason = pcall(GA.Judge.Evaluate, ctx, link)
+    local ok, result, reason = pcall(GA.Judge.Evaluate, ctx, link, spare)
     if not ok then
         if T.ReportError then T:ReportError(result) end
         return nil, "ERROR"
     end
-    if result then Remember(link, result) end
+    if result and not result.incomplete then Remember(link, spare, result) end
     return result, reason
 end
 
@@ -187,7 +196,7 @@ end
 -- Something that changes scores changed: forget what was worked out, tell the listeners.
 local pending
 function A.Invalidate()
-    A.ctx, A.cache, A.cacheSize = nil, {}, 0
+    A.ctx, A.cache, A.spareCache, A.cacheSize = nil, {}, {}, 0
     if pending then return end
     pending = true
     local function Fire()
@@ -203,6 +212,9 @@ if events then
         "ACTIVE_TALENT_GROUP_CHANGED", "TRAIT_CONFIG_UPDATED" }) do
         pcall(events.RegisterEvent, events, e)
     end
+    -- UnitLevel can still give the old level when PLAYER_LEVEL_UP fires, and a context built then would keep
+    -- it. UNIT_LEVEL comes once the level has changed.
+    pcall(events.RegisterUnitEvent, events, "UNIT_LEVEL", "player")
     events:SetScript("OnEvent", function() A.Invalidate() end)
 end
 

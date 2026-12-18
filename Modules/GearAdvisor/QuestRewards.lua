@@ -40,18 +40,14 @@ end
 
 -- Reward buttons -----------------------------------------------------------------------------------------
 
--- The button the game drew for choice i, or nil. Buttons the game already made are read from its own list
--- first, so that we never make one ourselves: a button made by addon code would be tainted.
+-- The button the game drew for choice i, or nil. Only its own list of buttons is read: asking the game for a
+-- button it has not made yet (QuestInfo_GetRewardButton) would make one from addon code, and that button
+-- would be tainted. A missing or hidden button means the game is not showing the choice (another addon
+-- draws the quest page), so there is nothing to label.
 local function Button(i)
     local frame = _G.QuestInfoRewardsFrame
-    local button
-    if type(frame) == "table" and type(frame.RewardButtons) == "table" then button = frame.RewardButtons[i] end
-    if not button and type(frame) == "table" and type(_G.QuestInfo_GetRewardButton) == "function" then
-        local ok, b = pcall(_G.QuestInfo_GetRewardButton, frame, i)
-        if ok then button = b end
-    end
-    button = button or _G["QuestInfoRewardsFrameQuestInfoItem" .. i]
-    if type(button) ~= "table" then return nil end
+    local button = type(frame) == "table" and type(frame.RewardButtons) == "table" and frame.RewardButtons[i]
+    if type(button) ~= "table" or not button:IsShown() then return nil end
     -- Choices are drawn first, but be sure this button is not showing a fixed reward or a currency.
     local kind = button.type
     if type(kind) == "string" and Readable(kind) and kind ~= "choice" then return nil end
@@ -86,10 +82,11 @@ local function Score(i)
     if not (ok and type(link) == "string" and Readable(link) and link ~= "") then return false, true end
     local api = GA.Api
     if not (api and api.ScoreItem) then return false, false end
-    local ok2, result, reason = pcall(api.ScoreItem, link)
+    local ok2, result, reason = pcall(api.ScoreItem, link, true)     -- a reward is never the worn copy
     if not ok2 then return false, false end
     if type(result) ~= "table" then return false, reason == "NOT_CACHED" end
-    return result, false
+    -- A percent worked out while worn gear was still loading is shown, then looked at again.
+    return result, result.incomplete == true
 end
 
 -- Score every choice and label the buttons. Sets QR.waiting when some choice was not loaded yet.

@@ -104,7 +104,12 @@ local function validate(name, guide)
         check(m.from < m.to, w .. ": from is below to")
         text(m.note, w .. ".note", true)
         check(#array(m.items, w .. ".items") > 0, w .. " has no items")
-        for j, v in ipairs(m.items) do item(v, w .. ".items[" .. j .. "]"); int(v.count, w .. ".items[" .. j .. "].count") end
+        local listed = {}
+        for j, v in ipairs(m.items) do
+            item(v, w .. ".items[" .. j .. "]"); int(v.count, w .. ".items[" .. j .. "].count")
+            check(not listed[v.name], w .. " lists " .. tostring(v.name) .. " twice: one row with the total")
+            listed[v.name] = true
+        end
     end
 
     for i, r in ipairs(array(guide.recipes, "recipes", true)) do

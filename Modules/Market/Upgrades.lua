@@ -95,6 +95,9 @@ local function CanDual()
     return R.CanDualWield(class, UnitLevel("player"), known)
 end
 
+-- An off-hand-only weapon is no use to a character who cannot dual wield.
+local function NeedsDualWield(loc) return loc == "INVTYPE_WEAPONOFFHAND" and not Dual end
+
 local function HeldTypes()
     local held = {}
     local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
@@ -160,11 +163,31 @@ function Items.Info(id, getInfo, detailed)
     local hit = Items.info[id]
     if hit then return hit[1], hit[2], hit[3], hit[4] end
     local name, _, quality, ilvl, minLevel = getInfo(id)
+    -- The item level alone can be known before the item has loaded. Wait for the whole item: a half-read one
+    -- would be remembered with no name, no quality and no required level.
+    if not name then return nil end
     local eff = Call(detailed, id)
     if Num(eff) and eff > 0 then ilvl = eff end
     if not Num(ilvl) then return nil end
     Items.info[id] = { name, quality, ilvl, minLevel }
     return name, quality, ilvl, minLevel
+end
+
+-- The game's answer to a request (ITEM_DATA_LOAD_RESULT). Returns whether the item was one this window asked for.
+function Items.Result(id, ok)
+    if not Items.asked[id] then return false end
+    if ok == false then Items.failed[id] = true end
+    return true
+end
+
+-- Answers are heard from the first request on, window open or not: the budget plan asks for items with the
+-- window closed, and one the game cannot load must stop counting as still loading.
+local function Listen()
+    if Items.listener or not CreateFrame then return end
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+    f:SetScript("OnEvent", function(_, _, id, ok) Items.Result(id, ok) end)
+    Items.listener = f
 end
 
 -- Ask the game for an item that is not loaded. `budget.left` is how many may still be asked for this pass.
@@ -176,15 +199,9 @@ function Items.Ask(id, now, budget)
         budget.left = budget.left - 1
         budget.asked = budget.asked + 1
         Items.asked[id] = now
+        Listen()
         Call(C_Item.RequestLoadItemDataByID, id)
     end
-    return true
-end
-
--- The game's answer to a request (ITEM_DATA_LOAD_RESULT). Returns whether the item was one this window asked for.
-function Items.Result(id, ok)
-    if not Items.asked[id] then return false end
-    if ok == false then Items.failed[id] = true end
     return true
 end
 
@@ -417,12 +434,24 @@ function M.HasUnmetSkill(lines)
     return false
 end
 
--- Cached for the session: reading a tooltip per item is not free, and your skills rarely change mid-session.
+-- Cached: reading a tooltip per item is not free. Forgotten when your skills change, so gear you have just
+-- reached the skill for is listed without a reload.
 local skillCache = {}
 function M.ForgetSkillChecks() for k in pairs(skillCache) do skillCache[k] = nil end end
+local skillWatch
+local function WatchSkills()
+    if skillWatch or not CreateFrame then return end
+    skillWatch = CreateFrame("Frame")
+    skillWatch:RegisterEvent("SKILL_LINES_CHANGED")
+    skillWatch:SetScript("OnEvent", function()
+        M.ForgetSkillChecks()
+        M:ScheduleUpgradeRefresh()
+    end)
+end
 function M.NeedsUnknownSkill(id)
     local hit = skillCache[id]
     if hit == nil then
+        WatchSkills()
         hit = M.HasUnmetSkill(M.TipLines("item:" .. id))
         skillCache[id] = hit
     end
@@ -431,9 +460,11 @@ end
 
 -- Returns a ranked list, the number of items still waiting on item data, and how many were
 -- requested this pass. Entry: { id, price, age, gain, level, worn, loc, score }.
+-- `everything` is for the budget plan: every upgrade in the scan, whatever the auction house filters and the
+-- window's sort would leave out, in no order and without verdict tags.
 local WornLink      -- defined with the detail code below
 
-function M:FindUpgrades()
+function M:FindUpgrades(everything)
     local store = self.Store()
     local db = T.db.market or {}
     local C = C_Item
@@ -451,7 +482,7 @@ function M:FindUpgrades()
     local wornLinks = {}
     local sort = db.upgradeSort or "VALUE"
     local staleDays = Num(db.staleDays) and db.staleDays or 3
-    local filters = db.upgradeUseAHFilters ~= false and M.ReadAHFilters() or nil
+    local filters = not everything and db.upgradeUseAHFilters ~= false and M.ReadAHFilters() or nil
     local hidden = 0
     if type(instant) ~= "function" or type(getInfo) ~= "function" then return out, 0, 0 end
     Dual = CanDual()
@@ -473,7 +504,7 @@ function M:FindUpgrades()
             local loc = row.l
             if worn[loc] == nil then worn[loc] = WornLevel(loc) or false end
             local base = worn[loc]
-            if base ~= false and M.CanUse(class, level, row.c, row.s, loc, nil)
+            if base ~= false and M.CanUse(class, level, row.c, row.s, loc, nil) and not NeedsDualWield(loc)
                 and not (money and row.p > money) and not (cap and row.p > cap) then
                 local itemName, quality, ilvl, minLevel = Items.Info(id, getInfo, detailed)
                 if not ilvl then
@@ -515,7 +546,7 @@ function M:FindUpgrades()
                             -- upgrade for a few gold; older prices count a little less.
                             local worth = useful or gain
                             local rank = worth / math.sqrt(gold)
-                            if age and age > staleDays then rank = rank * 0.85 end
+                            if age and age >= staleDays then rank = rank * 0.85 end
                             out[#out + 1] = { id = id, key = "auction:" .. id, source = "auction",
                                 name = itemName, price = row.p, gain = gain, level = ilvl, worn = base, loc = loc,
                                 age = age, score = gain / gold, quality = quality, useful = useful, worth = worth, rank = rank,
@@ -527,23 +558,25 @@ function M:FindUpgrades()
             end
         end
     end
+    if everything then return out, pending, budget.asked end
     local kept = M.KeepBest(out, sort)
     T.GearAdvisor.Verdicts.Tag(kept, Call(GetMoney))
     return kept, pending, budget.asked, hidden, filters, beaten, worse, skillHidden
 end
 
 -- Keep the best few per slot group so every slot is covered, then order them as asked. A name order
--- keeps the best by value first, otherwise A to Z would drop the good ones.
+-- keeps the best by value first, otherwise A to Z would drop the good ones; a reversed order keeps the
+-- same ones as the forward order and only lists them the other way round.
 function M.KeepBest(out, sort)
-    local base = M.SortBase(sort)
-    table.sort(out, M.Comparator(base == "NAME" and "VALUE" or sort))
+    local base, rev = M.SortBase(sort)
+    table.sort(out, M.Comparator(base == "NAME" and "VALUE" or base))
     local kept, counts = {}, {}
     for _, e in ipairs(out) do
         local key = GROUP_OF[e.loc]
         counts[key] = (counts[key] or 0) + 1
         if counts[key] <= PER_GROUP then kept[#kept + 1] = e end
     end
-    if base == "NAME" then table.sort(kept, M.Comparator(sort)) end
+    if base == "NAME" or rev then table.sort(kept, M.Comparator(sort)) end
     return kept
 end
 
@@ -562,6 +595,9 @@ function M:FindOther()
     local level = UnitLevel("player")
     local now = time()
     local budget = { left = REQUESTS_PER_PASS, asked = 0 }
+    local db = T.db.market or {}
+    local money = db.upgradeAffordable and Call(GetMoney) or nil
+    local cap = Num(db.upgradeMaxGold) and db.upgradeMaxGold > 0 and db.upgradeMaxGold * 10000 or nil
     Dual = CanDual()
     local held = HeldTypes()
     local worn, seen = {}, {}
@@ -574,23 +610,25 @@ function M:FindOther()
         seen[key] = true
         local ok, _, _, _, loc, _, classID, subClassID = pcall(instant, id)
         if not (ok and type(loc) == "string" and GROUP_OF[loc] and (classID == 2 or classID == 4) and not SKIP_LOCS[loc]) then return end
-        if not M.CanUse(class, level, classID, subClassID, loc, nil) then return end
+        if not M.CanUse(class, level, classID, subClassID, loc, nil) or NeedsDualWield(loc) then return end
+        -- The price settings apply to what a craft costs to make, as they do to a listing. What you own costs nothing.
+        local cost = Num(c.cost) and c.cost or nil
+        if c.source == "craft" and cost and ((money and cost > money) or (cap and cost > cap)) then return end
         local name, quality, ilvl, minLevel = Items.Info(id, getInfo, detailed)
         if not ilvl then
             if Items.Ask(id, now, budget) then pending = pending + 1 end
             return
         end
         if not M.CanUse(class, level, classID, subClassID, loc, minLevel) or M.NeedsUnknownSkill(id) then return end
-        local judged = Api.ScoreItem(link)
+        local judged = Api.ScoreItem(link, true)
         if not judged or judged.equipped or not (Num(judged.upgrade) and judged.upgrade > 0) then return end
         if worn[loc] == nil then worn[loc] = WornLevel(loc) or false end
         local base = worn[loc] or 0
-        local cost = Num(c.cost) and c.cost or nil
         local gold = math.max((cost or 10000) / 10000, 0.01)    -- an unknown material cost ranks like one gold
         out[#out + 1] = { id = id, key = key, source = c.source, link = c.link, name = name, price = cost or 0, costKnown = cost ~= nil,
             gain = ilvl - base, level = ilvl, worn = base, loc = loc, score = (ilvl - base) / gold, quality = quality,
             useful = judged.upgrade, worth = judged.upgrade, rank = judged.upgrade / math.sqrt(gold), pct = judged.upgradePct,
-            note = R.Displaced(loc, held), slot = judged.slot, who = c.who, profession = c.profession, recipe = c.recipe,
+            note = R.Displaced(loc, held), slot = judged.slot, replaces = judged.replaces, who = c.who, profession = c.profession, recipe = c.recipe,
             recipeName = c.recipeName, learned = c.learned, where = c.where }
     end
     for _, fn in ipairs({ Src.Owned, Src.Crafted }) do
@@ -883,7 +921,7 @@ function M.DetailInfo(e)
     local rows = M.StatGains(newLink, worn, TABLE_ROWS, true, true)
     for _, g in ipairs(rows) do g.score = byKey[g.key] end
     local label, reasons = M.ConfidenceParts(newLink, worn, class, RANGED[e.loc], e.age)
-    local judged = T.GearAdvisor.Api and T.GearAdvisor.Api.ScoreItem(e.link or ("item:" .. e.id))
+    local judged = T.GearAdvisor.Api and T.GearAdvisor.Api.ScoreItem(e.link or ("item:" .. e.id), true)
     return { name = name, link = link, icon = icon, slot = GROUP_LABEL[GROUP_OF[e.loc]] or "", level = e.level,
         warnings = judged and judged.warnings or nil, perks = judged and judged.perks or nil,
         worn = e.worn, wornLink = worn, gain = e.gain, price = e.price, age = e.age, perGold = e.score, note = e.note,
@@ -1091,7 +1129,11 @@ function M:ActOn(e)
     elseif e.source == "bags" then
         if InCombatLockdown and InCombatLockdown() then T:Print("gear cannot be changed in combat.") return end
         local equip = (C_Item and C_Item.EquipItemByName) or EquipItemByName
-        if type(equip) == "function" and e.link then pcall(equip, e.link, e.slot) end
+        if type(equip) == "function" and e.link then
+            -- An item that changes both hands is left to the game to place: a shield that takes off a
+            -- two-hander goes in the off hand, not the main hand it replaces first.
+            if e.replaces and #e.replaces > 1 then pcall(equip, e.link) else pcall(equip, e.link, e.slot) end
+        end
     elseif e.source == "auction" or not e.source then
         local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
         self:FindAtAuctionHouse(getInfo and getInfo(e.id))
@@ -1504,6 +1546,14 @@ function M:RefreshUpgrades()
         if ok then list, pending, hidden, filters, beaten, worse, skillHidden = l, n or 0, h or 0, f, b or 0, w or 0, sk or 0
         elseif T.ReportError then T:ReportError(l) end
     end
+    -- A request the game never answers is only repeated by a refresh, and nothing else may cause one.
+    if pending > 0 and not self.askTimer then
+        self.askTimer = true
+        C_Timer.After(ASK_AGAIN, function()
+            M.askTimer = nil
+            M:RefreshUpgrades()
+        end)
+    end
     local source = T.db.market.upgradeSource or "ALL"
     for _, b in ipairs(p.sources or {}) do
         local on = b.key == source
@@ -1614,10 +1664,10 @@ function M.FootText(scanned, filterSummary, beaten, worse, skillHidden)
     return text
 end
 
--- The best set of purchases for a budget (copper), from the listings the window shows. Returns the
+-- The best set of purchases for a budget (copper), from every upgrade in the scan. Returns the
 -- plan { picks, cost, worth } and how many listings are still waiting on item data.
 function M:BuildPlan(budget)
-    local list, pending = self:FindUpgrades()
+    local list, pending = self:FindUpgrades(true)
     local cands, groups = {}, {}
     for _, g in ipairs(GROUPS) do groups[#groups + 1] = g[1] end
     for _, e in ipairs(list) do
@@ -1625,7 +1675,7 @@ function M:BuildPlan(budget)
             cands[#cands + 1] = { id = e.id, group = GROUP_OF[e.loc], price = e.price, worth = e.worth, entry = e }
         end
     end
-    return T.GearAdvisor.Budget.Plan(cands, budget, groups), pending
+    return T.GearAdvisor.Budget.Plan(cands, budget, groups, Dual), pending
 end
 
 -- /tempus gearplan [gold]: print the plan. No amount means the Budget plan setting, or all the gold you carry.

@@ -476,7 +476,9 @@ local function CreateSlot(i)
     return slot
 end
 
-function DB:Refresh()
+-- The secure overlay makes its slot, and the bar the slot sits on, protected: the game refuses to show,
+-- hide, move or size them in combat. So that part of a refresh waits for combat to end.
+local function Layout()
     local db = DB.db
     local bar = DB.bar
     bar:SetShown(db.enabled)
@@ -486,21 +488,30 @@ function DB:Refresh()
     local n = math.max(1, math.min(db.count, 8))
     local w = db.width / n
     for i = 1, 8 do
-        local slot = DB.slots[i] or CreateSlot(i)
+        local slot = DB.slots[i]
         if i <= n then
             slot:ClearAllPoints()
             slot:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * w, 0)
             slot:SetSize(w, db.height)
-            slot.key = db.slots[i] or "NONE"
-            T:RunOOC(function() ApplySecure(slot) end, "databar.secure." .. i)
-            slot.sep:SetShown(i > 1)
-            S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
-            slot.text:SetWidth(w - 6)
+            ApplySecure(slot)
             slot:Show()
-            UpdateSlot(slot)
         else
             slot:Hide()
         end
+    end
+end
+
+local function Texts()
+    local db = DB.db
+    local n = math.max(1, math.min(db.count, 8))
+    local w = db.width / n
+    for i = 1, n do
+        local slot = DB.slots[i]
+        slot.key = db.slots[i] or "NONE"
+        slot.sep:SetShown(i > 1)
+        S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
+        slot.text:SetWidth(w - 6)
+        UpdateSlot(slot)
     end
     -- Event-driven texts refresh on their events.
     DB.events:UnregisterAllEvents()
@@ -509,6 +520,11 @@ function DB:Refresh()
         for _, e in ipairs(def and def.events or {}) do pcall(DB.events.RegisterEvent, DB.events, e) end
     end
     DB.events:RegisterEvent("PLAYER_ENTERING_WORLD")
+end
+
+function DB:Refresh()
+    if DB.db.enabled then Texts() end
+    T:RunOOC(Layout, "databar.layout")
 end
 
 T:NewModule("databar", {
@@ -524,11 +540,12 @@ T:NewModule("databar", {
         S.Backdrop(bar)
         DB.bar = bar
         DB.events = CreateFrame("Frame")
+        for i = 1, 8 do CreateSlot(i) end
         DB.events:SetScript("OnEvent", function()
             for i = 1, math.min(DB.db.count, 8) do if DB.slots[i] then UpdateSlot(DB.slots[i]) end end
         end)
         T.Movers:Register(bar, {
-            label = "Info Bar", page = "databar",
+            label = "Info Bar", page = "databar", secure = true,
             cfg = function() return DB.db end,
             corner = function() return DB.db.point[1] end,
             enabled = function() return DB.db.enabled end,

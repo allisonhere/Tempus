@@ -10,30 +10,39 @@ local function Num(v) return type(v) == "number" and v == v and not (T.issecret 
 
 -- Rings and trinkets have two slots, and any ring fits either.
 local PARTNER = { [11] = 12, [12] = 11, [13] = 14, [14] = 13 }
+local MAIN, OFF = 16, 17
 
 -- The plan --------------------------------------------------------------------------------------------------------
 
 -- Which carried items to put on. `scored` is a list of { link, result } with `result` from Api.ScoreItem.
 -- An entry may carry `alt = { slot, upgrade, pct }`: what the item gives in its other slot (see Carried),
 -- which is how a second ring or trinket finds a home once the first has taken the weaker slot.
--- Returns picks { link, slot, pct, upgrade, both }, best first. `both` marks an item that fills both hands.
+-- Returns picks { link, slot, pct, upgrade, both }, best first. `both` marks an item that takes both hands.
 -- Never picked: an item already worn, one that is not an upgrade, one that needs a higher level. One
 -- supplied entry fills one slot, so two copies of a ring fill both ring slots only when both were supplied.
+-- With a two-hander worn, a shield (or a held item, or an off-hand weapon) is planned together with the best
+-- one-hander supplied, the one-hander first: the two are picked when together they beat the two-hander,
+-- even if neither does alone. It is picked alone, leaving the main hand empty, only when no one-hander was
+-- supplied.
 function E.Plan(scored)
     local singles, wides = {}, {}
+    local main, off     -- the one-hander and the off-hand item that would replace a worn two-hander
     for index, entry in ipairs(type(scored) == "table" and scored or {}) do
         local r = type(entry) == "table" and entry.result
         if type(r) == "table" and type(entry.link) == "string" and not r.equipped and not r.requiredLevel
             and Num(r.slot) and Num(r.upgrade) then
             local replaces = type(r.replaces) == "table" and r.replaces or {}
-            if r.upgrade > 0 then
-                local option = { index = index, link = entry.link, slot = r.slot, upgrade = r.upgrade, pct = r.upgradePct }
-                if #replaces >= 2 then
-                    option.slots = replaces
-                    wides[#wides + 1] = option
-                else
-                    singles[#singles + 1] = option
-                end
+            local option = { index = index, link = entry.link, slot = r.slot, upgrade = r.upgrade, pct = r.upgradePct }
+            if #replaces < 2 then
+                if r.upgrade > 0 then singles[#singles + 1] = option end
+                if r.slot == MAIN and (not main or r.upgrade > main.upgrade) then main = option end
+            elseif r.slot == OFF then
+                -- It goes in the off hand and the two-hander comes off.
+                option.slots, option.score, option.total = replaces, r.itemScore, r.characterScore
+                if not off or option.score > off.score then off = option end
+            elseif r.upgrade > 0 then
+                option.slots = replaces
+                wides[#wides + 1] = option
             end
             local alt = entry.alt
             if #replaces < 2 and type(alt) == "table" and Num(alt.slot) and Num(alt.upgrade) and alt.upgrade > 0 then
@@ -47,6 +56,7 @@ function E.Plan(scored)
         if a.index ~= b.index then return a.index < b.index end
         return not a.second and b.second or false
     end
+    if off and not main and off.upgrade > 0 then wides[#wides + 1] = off end
     table.sort(singles, Before)
     table.sort(wides, Before)
 
@@ -56,6 +66,13 @@ function E.Plan(scored)
         if not bySlot[option.slot] and not used[option.index] then
             bySlot[option.slot], used[option.index] = option, true
         end
+    end
+    -- The one-hander is measured against the worn two-hander, and the off-hand item then adds all it is worth.
+    local beside
+    if off and main and off.score > 0 and main.upgrade + off.score > 0 then
+        beside = { index = off.index, link = off.link, slot = OFF, upgrade = off.score,
+            pct = Num(off.total) and off.total > 0 and off.score / off.total * 100 or nil }
+        bySlot[MAIN], bySlot[OFF] = main, beside
     end
     -- An item that fills both hands is scored against both, so it wins unless a main hand and an off hand
     -- together give more.
@@ -78,6 +95,14 @@ function E.Plan(scored)
         end
     end
     table.sort(picks, Before)
+    -- The one-hander goes on ahead of the off-hand item beside it, so the two-hander is off by then.
+    if beside and bySlot[OFF] == beside then
+        local first, second
+        for i, option in ipairs(picks) do
+            if option == main then first = i elseif option == beside then second = i end
+        end
+        if second < first then table.insert(picks, second, table.remove(picks, first)) end
+    end
     for i, option in ipairs(picks) do
         picks[i] = { link = option.link, slot = option.slot, pct = option.pct, upgrade = option.upgrade,
             both = option.slots and true or nil }
@@ -103,9 +128,10 @@ local function Unique(id)
     return ok and unique == true
 end
 
--- The { link, result } list for the gear in the bags, ready for Plan. Rings and trinkets also get `alt`:
--- the score names only the better of their two slots, and a second ring needs the other one. Unique items
--- get none, since two of them cannot be worn.
+-- The { link, result } list for the gear in the bags, ready for Plan. Everything in the bags is a spare, so a
+-- copy of a worn ring is judged for the other ring slot. Rings and trinkets also get `alt`: the score names
+-- only the better of their two slots, and a second ring needs the other one. Unique items get none, since
+-- two of them cannot be worn.
 function E.Carried()
     local out = {}
     local Api, Sources = GA.Api, GA.Sources
@@ -113,7 +139,7 @@ function E.Carried()
     local worn = {}
     for _, item in ipairs(Sources.Owned()) do
         if item.source == "bags" then
-            local result = Api.ScoreItem(item.link)
+            local result = Api.ScoreItem(item.link, true)
             if result then
                 local entry = { link = item.link, result = result }
                 local other = not result.equipped and Num(result.slot) and PARTNER[result.slot]
@@ -151,8 +177,8 @@ function E.Run()
     local names = {}
     if type(equip) == "function" then
         for _, pick in ipairs(E.Plan(E.Carried())) do
-            -- An item for both hands is left to the game to place: its slot is not always the first it replaces
-            -- (a shield that takes off a two-hander goes in the off hand).
+            -- An item that takes both hands is left to the game to place (a two-hander, or a shield that goes on
+            -- alone and takes off a two-hander).
             local ok
             if pick.both then ok = pcall(equip, pick.link) else ok = pcall(equip, pick.link, pick.slot) end
             if ok then

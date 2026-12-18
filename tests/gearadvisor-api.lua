@@ -3,31 +3,46 @@ local T = { Num = function(v) return type(v) == "number" end, db = { market = { 
 local timers = {}
 C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 local function RunTimers() local list = timers; timers = {}; for _, fn in ipairs(list) do fn() end end
+-- The frame the API listens on: like the game, it hands over only the events that were registered.
+local listening, onEvent = {}, nil
+function CreateFrame()
+    return {
+        RegisterEvent = function(_, event) listening[event] = true end,
+        RegisterUnitEvent = function(_, event, unit) listening[event] = unit end,
+        SetScript = function(_, _, fn) onEvent = fn end,
+    }
+end
+local function Fire(event, ...)
+    local unit = listening[event]
+    if unit == true or (unit and unit == ...) then onEvent(nil, event, ...) end
+end
 
 local equipped = { [1] = "|Hitem:1::::::::60|h[Old Helm]|h" }
 local loaded = { [2] = true }                      -- item 2 is cached, item 3 is not
 local stats = { ["|Hitem:1::::::::60|h[Old Helm]|h"] = { ITEM_MOD_STRENGTH_SHORT = 10 },
     ["|Hitem:2::::::::60|h[New Helm]|h"] = { ITEM_MOD_STRENGTH_SHORT = 20 } }
 local statCalls = 0
+local level, roleCode = 60, "ARMS"
+local locOf, minLevelOf, loadAsked = {}, {}, {}     -- by item id: its type (a helm unless said), required level, load requests
 function UnitClass() return "Warrior", "WARRIOR" end
-function UnitLevel() return 60 end
+function UnitLevel() return level end
 function GetInventoryItemLink(_, slot) return equipped[slot] end
 C_Item = {
     GetItemInfoInstant = function(link)
         local id = tonumber(tostring(link):match("item:(%d+)"))
-        return id, "Armor", "Plate", "INVTYPE_HEAD", 1, 4, 4
+        return id, "Armor", "Plate", locOf[id] or "INVTYPE_HEAD", 1, 4, 4
     end,
     GetItemInfo = function(link)
         local id = tonumber(tostring(link):match("item:(%d+)"))
-        if loaded[id] or id == 1 then return "Name", link, 2, 60, 55 end
+        if loaded[id] or id == 1 then return "Name", link, 2, 60, minLevelOf[id] or 55 end
     end,
     GetItemStats = function(link) statCalls = statCalls + 1; return stats[link] or {} end,
-    RequestLoadItemDataByID = function() end,
+    RequestLoadItemDataByID = function(id) loadAsked[id] = true end,
 }
 
 local roleCalls = 0
 T.Market = {
-    RoleWeights = function() roleCalls = roleCalls + 1; return { ITEM_MOD_STRENGTH_SHORT = 1 }, "Arms", "chosen", "test", "ARMS" end,
+    RoleWeights = function() roleCalls = roleCalls + 1; return { ITEM_MOD_STRENGTH_SHORT = 1 }, "Arms", "chosen", "test", roleCode end,
     CanUse = function() return true end,
 }
 assert(loadfile("Modules/GearAdvisor/EquipRules.lua"))("Tempus", T)
@@ -35,6 +50,7 @@ assert(loadfile("Modules/GearAdvisor/Weights.lua"))("Tempus", T)
 assert(loadfile("Modules/GearAdvisor/Scoring.lua"))("Tempus", T)
 assert(loadfile("Modules/GearAdvisor/Judge.lua"))("Tempus", T)
 assert(loadfile("Modules/GearAdvisor/Api.lua"))("Tempus", T)
+assert(loadfile("Modules/GearAdvisor/Sources.lua"))("Tempus", T)
 local A = T.GearAdvisor.Api
 
 local newHelm, uncached = "|Hitem:2::::::::60|h[New Helm]|h", "|Hitem:3::::::::60|h[Unloaded]|h"
@@ -113,6 +129,76 @@ assert(told == 1, "two changes close together are one notice")
 equipped[1] = nil
 local r2 = A.ScoreItem(newHelm)
 assert(r2 ~= r and r2.upgrade == 20, "after a change the item is judged against the new gear")
+
+-- A potion is known not to be gear at once: nothing is loaded for it, and the answer is not "try again later".
+local potion = "|Hitem:70::::::::60|h[Potion]|h"
+locOf[70] = "INVTYPE_NON_EQUIP_IGNORE"
+assert(select(2, A.ScoreItem(potion)) == "NOT_EQUIPPABLE", "a potion not loaded yet: " .. tostring(select(2, A.ScoreItem(potion))))
+assert(not loadAsked[70], "and its data is not asked for")
+assert(select(2, A.ScoreItem("|Hitem:72::::::::60|h[Unloaded Helm]|h")) == "NOT_CACHED" and loadAsked[72], "gear still loads")
+
+-- A worn item the game has not loaded yet counts as nothing, so the percent is too high: it is given, but
+-- not remembered, and the next ask is right.
+local wornHelm = "|Hitem:50::::::::60|h[Worn Helm]|h"
+equipped[1] = wornHelm
+A.Invalidate(); RunTimers()
+local early = A.ScoreItem(newHelm)
+assert(early.incomplete and early.upgradePct == 100, "20 strength over a helm that scores nothing yet")
+loaded[50] = true
+stats[wornHelm] = { ITEM_MOD_STRENGTH_SHORT = 30 }
+local late = A.ScoreItem(newHelm)
+assert(not late.incomplete and late.upgrade == -10 and math.abs(late.upgradePct + 100 / 3) < 1e-9,
+    "once the worn helm has loaded the new one is a downgrade, got " .. tostring(late.upgradePct))
+assert(A.ScoreItem(newHelm) == late, "a complete result is remembered")
+
+-- A second copy of a worn ring: said to be a spare it is judged for the other ring slot, and the two answers
+-- for one link are kept apart.
+local ring, weakRing = "|Hitem:80::::::::60|h[Ring]|h", "|Hitem:81::::::::60|h[Weak Ring]|h"
+locOf[80], locOf[81], loaded[80], loaded[81] = "INVTYPE_FINGER", "INVTYPE_FINGER", true, true
+stats[ring], stats[weakRing] = { ITEM_MOD_STRENGTH_SHORT = 20 }, { ITEM_MOD_STRENGTH_SHORT = 5 }
+equipped[11], equipped[12] = ring, weakRing
+A.Invalidate(); RunTimers()
+assert(A.ScoreItem(ring).equipped, "the link alone is the worn ring")
+local spare = A.ScoreItem(ring, true)
+assert(not spare.equipped and spare.slot == 12 and spare.upgrade == 15, "the spare replaces the weak ring")
+assert(A.ScoreItem(ring).equipped and A.ScoreItem(ring, true) == spare, "one remembered answer for each")
+equipped[11], equipped[12] = nil, nil
+
+-- Shield tanks keep the shield, whatever the build is called: a shaman tank as much as a protection warrior.
+local mace, shield, maul = "|Hitem:60::::::::60|h[Mace]|h", "|Hitem:61::::::::60|h[Shield]|h", "|Hitem:62::::::::60|h[Maul]|h"
+locOf[60], locOf[61], locOf[62] = "INVTYPE_WEAPON", "INVTYPE_SHIELD", "INVTYPE_2HWEAPON"
+loaded[60], loaded[61], loaded[62] = true, true, true
+stats[mace], stats[shield], stats[maul] = { ITEM_MOD_STRENGTH_SHORT = 5 }, { ITEM_MOD_STRENGTH_SHORT = 5 }, { ITEM_MOD_STRENGTH_SHORT = 90 }
+equipped[16], equipped[17] = mace, shield
+for code, keeps in pairs({ ENHANCEMENT_TANK = true, PROTECTION = true, ENHANCEMENT = false, ARMS = false }) do
+    roleCode = code
+    A.Invalidate(); RunTimers()
+    local two = A.ScoreItem(maul)
+    if keeps then
+        assert(two.upgradePct == 0 and two.note == "A shield tank keeps the shield", code .. " is a shield tank")
+    else
+        assert(two.upgradePct > 0 and two.note == "Also takes off your shield", code .. " may take a two-hander")
+    end
+end
+roleCode = "ARMS"
+equipped[16], equipped[17] = nil, nil
+
+-- Leveling up: the game can still report the old level when it announces the new one. An item for the new
+-- level must stop saying "Needs level 60" once the level has really changed.
+local future = "|Hitem:71::::::::60|h[Level 60 Helm]|h"
+loaded[71], minLevelOf[71], stats[future] = true, 60, { ITEM_MOD_STRENGTH_SHORT = 40 }
+level = 59
+A.Invalidate(); RunTimers()
+assert(A.ScoreItem(future).requiredLevel == 60, "one level short")
+Fire("PLAYER_LEVEL_UP", 60)
+assert(A.ScoreItem(future).requiredLevel == 60, "asked before the game has caught up")
+level = 60
+Fire("UNIT_LEVEL", "target")
+Fire("UNIT_LEVEL", "player")
+assert(A.ScoreItem(future).requiredLevel == nil, "the level change itself is noticed")
+equipped[1] = nil
+A.Invalidate(); RunTimers()
+assert(A.ScoreItem(newHelm), "a context for the check below")
 
 -- Changing the build setting rebuilds the context on the next ask.
 local rolesBefore = roleCalls

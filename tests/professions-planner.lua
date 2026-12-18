@@ -66,6 +66,22 @@ assert(P.TrainerNote(300, 300) == nil)
 assert(P.Rank(75).name == "Apprentice" and P.Rank(300).name == "Artisan" and P.Rank(90) == nil)
 assert(P.TrainerDue(49, 75) == nil and P.TrainerDue(50, 75).name == "Journeyman" and P.TrainerDue(75, 75).to == 150)
 assert(P.TrainerDue(60, 150) == nil, "already learned")
+-- First Aid, Cooking and Fishing: Expert is a book, Artisan a quest at 225, and neither is a trainer.
+for _, name in ipairs({ "First Aid", "Cooking", "Fishing" }) do
+    assert(P.TrainerDue(200, 225, name) == nil and P.TrainerDue(224, 225, name) == nil, name .. ": Artisan is not due at 200")
+    assert(P.TrainerDue(225, 225, name).name == "Artisan", name .. ": Artisan is due at 225")
+    assert(P.TrainerNote(225, 225, name) == "Learn Artisan from its quest: it needs 225 skill and raises the cap to 300.", P.TrainerNote(225, 225, name))
+    assert(P.TrainerNote(125, 150, name) == "Learn Expert from its book: it needs 125 skill and raises the cap to 225.")
+    assert(P.TrainerNote(50, 75, name) == "Learn Journeyman at a trainer: it needs 50 skill and raises the cap to 150.")
+    assert(P.Rank(225, name).name == "Expert" and P.Rank(300, name).how == "quest")
+end
+assert(P.TrainerDue(200, 225, "Mining").name == "Artisan" and P.TrainerNote(200, 225, "Mining"):find("at a trainer", 1, true))
+local aid = P.Suggestions({ name = "First Aid", skill = 225, max = 225 })
+assert(aid[1].title == "Learn Artisan from its quest" and aid[1].text:find("until you learn Artisan from its quest", 1, true), aid[1].text)
+assert(#P.Suggestions({ name = "First Aid", skill = 210, max = 225 }) == 0 or P.Suggestions({ name = "First Aid", skill = 210, max = 225 })[1].kind ~= "train",
+    "no trainer suggestion for First Aid at 210")
+local stages = P.Guide({ name = "Cooking", skill = 130, max = 150 })
+assert(stages[3].how == "book" and stages[3].canTrain and stages[4].needs == 225 and stages[4].how == "quest")
 assert(plan.steps[1].difficulty == P.Difficulty(plan.steps[1].recipe, plan.steps[1].from), "a step carries its color")
 
 -- Materials held: the reagent you are shortest of decides; no reagents means no limit to speak of.

@@ -121,12 +121,13 @@ function Sc.Read()
     if type(name) ~= "string" or name == "" then return nil end
     local skill, max = Num(info.skillLevel) and info.skillLevel or nil, Num(info.maxSkillLevel) and info.maxSkillLevel or nil
     local live, liveName = LiveFor(name)
+    -- Someone else's profession (a link from chat) is not a failed read: say so, so nobody is told to report it.
     if live then
         name, skill, max = liveName, live.skill or skill, live.max or max
     elseif next(Sc.Skills()) then
-        return nil          -- not one of this character's professions (a linked one, say)
+        return nil, "not yours"
     end
-    if Call(TS.IsTradeSkillLinked) == true then return nil end
+    if Call(TS.IsTradeSkillLinked) == true then return nil, "not yours" end
     if not skill then return nil end
     local recipes = {}
     for _, id in ipairs(ids) do
@@ -145,10 +146,10 @@ function Sc.Read()
     return { name = name, skill = skill, max = max, at = time(), recipes = recipes }
 end
 
--- Read the open window and keep it. Returns the data or nil.
+-- Read the open window and keep it. Returns the data, or nil and Read's reason when it gave one.
 function Sc.Scan()
-    local data = Sc.Read()
-    if not data then return nil end
+    local data, why = Sc.Read()
+    if not data then return nil, why end
     local store = Sc.Store()
     if store then store[data.name] = data end
     return data
@@ -264,7 +265,9 @@ function Sc.Open(name, recipeID)
     if recipeID and TS.OpenRecipe then return (pcall(TS.OpenRecipe, recipeID)) end
     local entry = Sc.Skills()[name]
     if not (entry and entry.line and TS.OpenTradeSkill) then return false end
-    return (pcall(TS.OpenTradeSkill, entry.line))
+    -- The game answers whether it opened: a gathering profession has no window to open.
+    local ok, opened = pcall(TS.OpenTradeSkill, entry.line)
+    return ok and opened ~= false
 end
 
 -- Events ----------------------------------------------------------------------------------------------------
@@ -282,10 +285,10 @@ local function ScheduleScan(opened)
     pending = true
     local function Go()
         pending = false
-        local data = Sc.Scan()
+        local data, why = Sc.Scan()
         if data then
             if Sc.OnScanned then Sc.OnScanned(data) end
-        elseif opened and Sc.OnFailed then
+        elseif opened and not why and Sc.OnFailed then
             Sc.OnFailed()
         end
     end

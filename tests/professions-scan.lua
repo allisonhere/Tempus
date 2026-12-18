@@ -142,6 +142,50 @@ function InCombatLockdown() return true end
 opened = nil
 assert(Scan.Open("First Aid") == false and opened == nil, "never in combat")
 InCombatLockdown = nil
+-- The game says whether it opened the window (a gathering profession has none).
+do
+    local openTradeSkill = C_TradeSkillUI.OpenTradeSkill
+    C_TradeSkillUI.OpenTradeSkill = function() return false end
+    assert(Scan.Open("First Aid") == false, "the game refused: say so")
+    C_TradeSkillUI.OpenTradeSkill = function() return true end
+    assert(Scan.Open("First Aid") == true)
+    C_TradeSkillUI.OpenTradeSkill = openTradeSkill
+end
+
+-- Someone else's profession (a link from chat) opens the same window: it is not read, and it is not a failed read.
+do
+    local frame, handler, failed, scanned = { scripts = {} }, nil, 0, 0
+    frame.RegisterEvent = function() end
+    frame.SetScript = function(_, _, fn) handler = fn end
+    CreateFrame = function() return frame end
+    Scan.frame = nil
+    Scan.Init()
+    local onFailed, onScanned = Scan.OnFailed, Scan.OnScanned
+    Scan.OnFailed = function() failed = failed + 1 end
+    Scan.OnScanned = function() scanned = scanned + 1 end
+    local function Show()
+        timers = {}
+        handler(frame, "TRADE_SKILL_SHOW")
+        for _, fn in ipairs(timers) do fn() end
+    end
+    C_TradeSkillUI.IsTradeSkillLinked = function() return true end
+    Show()
+    assert(failed == 0 and scanned == 0, "a linked profession is neither saved nor reported")
+    C_TradeSkillUI.IsTradeSkillLinked = nil
+    local was = open.professionName
+    open.professionName = "Alchemy"
+    Show()
+    assert(failed == 0 and scanned == 0, "nor is a profession this character does not have")
+    open.professionName = was
+    Show()
+    assert(scanned == 1 and failed == 0, "your own profession is read")
+    local info = C_TradeSkillUI.GetBaseProfessionInfo
+    C_TradeSkillUI.GetBaseProfessionInfo = function() return nil end
+    Show()
+    assert(failed == 1, "a window that cannot be read at all is still reported")
+    C_TradeSkillUI.GetBaseProfessionInfo = info
+    Scan.OnFailed, Scan.OnScanned, CreateFrame = onFailed, onScanned, nil
+end
 
 -- The command: loose names and an optional target open the window; nothing toggles it.
 local windowCalls = {}

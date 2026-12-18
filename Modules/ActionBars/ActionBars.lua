@@ -237,16 +237,20 @@ function AB:GreyButton(b)
     if not icon then return end
     local slot = ActionSlot(b)
     local now = GetTime()
-    local down = slot and SlotDown(slot, now)
+    local slotDown = slot and SlotDown(slot, now)
+    local down = slotDown
     -- Items (the Hearthstone) can report no cooldown on the slot; ask the item itself, and draw the sweep
     -- the button is then missing.
-    local itemStart, itemDuration
+    local itemStart, itemDuration, keepSweep
     if slot and not down then
         local running, start, duration = ItemCooldown(slot, now)
         if running ~= nil then down = running end
-        if running then itemStart, itemDuration = start, duration end
+        -- Only a slot that said "no cooldown" is missing its sweep. One that cannot be read (in combat) may
+        -- be drawing its own, so the sweep stays as it was: none is started, a running one is not cleared.
+        if running and slotDown == false then itemStart, itemDuration = start, duration
+        elseif running then keepSweep = true end
     end
-    ItemSweep(b, itemStart, itemDuration)
+    if not keepSweep then ItemSweep(b, itemStart, itemDuration) end
     if not (slot and AB.db and AB.db.greyOnCooldown) then
         b.tempusCdDur = nil
         if b.tempusGreyed then b.tempusGreyed = nil; S.SetGrey(icon, false) end

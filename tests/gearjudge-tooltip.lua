@@ -6,7 +6,8 @@ T.GearAdvisor.Judge = {
     PercentColor = function(p) if p >= 0.5 then return 0, 1, 0 elseif p <= -0.5 then return 1, 0, 0 end return .5, .5, .5 end,
 }
 local verdict, reason
-T.GearAdvisor.Api = { ScoreItem = function() return verdict, reason end }
+local asSpare       -- what the last ask said about the copy
+T.GearAdvisor.Api = { ScoreItem = function(_, spare) asSpare = spare; return verdict, reason end }
 assert(loadfile("Modules/GearAdvisor/Tooltip.lua"))("Tempus", T)
 local TT = T.GearAdvisor.Tooltip
 
@@ -76,8 +77,10 @@ GetLootRollItemLink = function() return "item:22" end
 local label = {}
 local roll = { rollID = 1, tempusGearLabel = {
     SetText = function(_, s) label.text = s end, SetTextColor = function() end, Show = function() end, Hide = function() end } }
+asSpare = nil
 TT.UpdateRoll(roll)
 assert(label.text == "+3.0%", "roll label: " .. tostring(label.text))
+assert(asSpare == true, "an item being rolled for is not the worn copy")
 GetLootRollItemLink = nil
 
 -- two-hander
@@ -89,6 +92,28 @@ verdict = { status = "OK", equipped = true, upgradePct = 0, specName = "Fury" }
 tip = NewTip("item:3")
 TT.AddTooltip(tip)
 assert(#tip.lines == 1 and tip.lines[1][1] == "Equipped" and tip.lines[1][3] == 0.6)
+
+-- A second copy of a worn ring. The game says which call filled the tooltip: from a bag, a quest, loot or a
+-- vendor it is a spare and gets its percent for the other slot; from an equipment slot, or from a chat link
+-- that cannot say, it stays "Equipped".
+local realScore = T.GearAdvisor.Api.ScoreItem
+T.GearAdvisor.Api.ScoreItem = function(_, spare)
+    if spare then return { status = "OK", upgradePct = 3, specName = "Fury", slot = 12, replaces = { 12 } } end
+    return { status = "OK", equipped = true, upgradePct = 0, specName = "Fury" }
+end
+local function From(getter)
+    local t = NewTip("item:30")
+    if getter then t.GetProcessingTooltipInfo = function() return { getterName = getter } end end
+    TT.AddTooltip(t)
+    return t.lines[1][1], t.lines[1][2]
+end
+for _, getter in ipairs({ "GetBagItem", "GetQuestItem", "GetQuestLogItem", "GetLootItem", "GetLootRollItem", "GetMerchantItem" }) do
+    local left, right = From(getter)
+    assert(left == "Tempus: Fury (Second ring)" and right == "+3.0%", getter .. ": " .. tostring(left))
+end
+assert(From("GetInventoryItem") == "Equipped", "the equipment slot shows the worn one")
+assert(From("GetHyperlink") == "Equipped" and From(nil) == "Equipped", "a link that cannot say where it is from")
+T.GearAdvisor.Api.ScoreItem = realScore
 
 -- not usable, setting off
 verdict, reason = nil, "NOT_USABLE"
@@ -108,6 +133,27 @@ tip = NewTip("item:6")
 TT.AddTooltip(tip)
 for _ = 1, 10 do TT.OnItemInfo() end
 assert(tip.sets == 3, "retry limit, got " .. tip.sets)
+-- A tooltip that can build itself again does so, and is not replaced by a plain link: the lines only its own
+-- call gives (Soulbound, durability on a bag item) stay.
+tip = NewTip("item:12")
+tip.refreshes = 0
+function tip:RefreshData() self.refreshes = self.refreshes + 1; for _, fn in ipairs(self.hooks) do fn(self) end; TT.AddTooltip(self) end
+TT.AddTooltip(tip)
+for _ = 1, 10 do TT.OnItemInfo() end
+assert(tip.refreshes == 3 and tip.sets == 0, ("rebuilt in place: %d refreshes, %d plain links"):format(tip.refreshes, tip.sets))
+-- A percent worked out while worn gear was still loading is shown, then worked out again when data arrives.
+verdict, reason = { status = "OK", upgradePct = 100, specName = "Fury", slot = 1, replaces = { 1 }, incomplete = true }, nil
+tip = NewTip("item:13")
+tip.refreshes = 0
+function tip:RefreshData() self.refreshes = self.refreshes + 1; for _, fn in ipairs(self.hooks) do fn(self) end; self.lines = {}; TT.AddTooltip(self) end
+TT.AddTooltip(tip)
+assert(tip.lines[1][2] == "+100.0%", "the early percent is shown")
+verdict = { status = "OK", upgradePct = -4, specName = "Fury", slot = 1, replaces = { 1 } }
+TT.OnItemInfo()
+assert(tip.refreshes == 1 and #tip.lines == 1 and tip.lines[1][2] == "-4.0%", "and corrected: " .. tostring(tip.lines[1][2]))
+TT.OnItemInfo()
+assert(tip.refreshes == 1, "a complete percent is left alone")
+verdict, reason = nil, "NOT_CACHED"
 -- a tooltip that moved on to another item is not refreshed
 tip = NewTip("item:7")
 TT.AddTooltip(tip)

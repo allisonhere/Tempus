@@ -92,12 +92,27 @@ function TT.SharpieLine(link)
     return "Sharpie's Gear Judge", J.PercentText(result.upgradePct), r, g, b
 end
 
-local function Score(link)
+local function Score(link, spare)
     local api = GA.Api
     if not (api and api.ScoreItem) then return nil, "NOT_READY" end
-    local ok, result, reason = pcall(api.ScoreItem, link)
+    local ok, result, reason = pcall(api.ScoreItem, link, spare)
     if not ok then return nil, "ERROR" end
     return result, reason
+end
+
+-- The game names the call that filled a tooltip (TooltipDataHandler's processing info). These show an item
+-- the player does not wear.
+local SPARE_GETTERS = { GetBagItem = true, GetQuestItem = true, GetQuestLogItem = true, GetLootItem = true,
+    GetLootRollItem = true, GetMerchantItem = true, GetBuybackItem = true }
+
+-- true when the tooltip shows a copy that is not the worn one, so a second copy of a worn ring is judged for
+-- the other slot. nil for an equipment slot and when the tooltip cannot say where its item is (a chat link):
+-- a copy of a worn item then reads "Equipped".
+local function Spare(tip)
+    if not tip.GetProcessingTooltipInfo then return nil end
+    local info = tip:GetProcessingTooltipInfo()
+    local getter = type(info) == "table" and info.getterName
+    return type(getter) == "string" and Readable(getter) and SPARE_GETTERS[getter] or nil
 end
 
 -- Not-cached items ---------------------------------------------------------------------------------------
@@ -115,12 +130,17 @@ local function TipLink(tip)
     if ok and type(link) == "string" and Readable(link) then return link end
 end
 
--- GET_ITEM_INFO_RECEIVED: re-show the item only on a tooltip that still shows it.
+-- GET_ITEM_INFO_RECEIVED: re-show the item only on a tooltip that still shows it. The tooltip builds itself
+-- again from the call that filled it, which keeps the lines only that call gives (Soulbound, durability);
+-- one that cannot is shown again as a plain link.
 function TT.OnItemInfo()
     local work = TT.pending
     TT.pending = {}
     for tip, link in pairs(work) do
-        if TipLink(tip) == link and tip.SetHyperlink then pcall(tip.SetHyperlink, tip, link) end
+        if TipLink(tip) == link then
+            if tip.RefreshData then pcall(tip.RefreshData, tip)
+            elseif tip.SetHyperlink then pcall(tip.SetHyperlink, tip, link) end
+        end
     end
     TT.Refresh()
 end
@@ -133,11 +153,13 @@ function TT.AddTooltip(tip)
     local link = TipLink(tip)
     if not link or tip.tempusGearKey == link then return end
     tip.tempusGearKey = link
-    local result, reason = Score(link)
+    local result, reason = Score(link, Spare(tip))
     if not result then
         if reason == "NOT_CACHED" then Schedule(tip, link) end
         return
     end
+    -- Worked out while worn gear was still loading: show it, and look again when item data arrives.
+    if result.incomplete then Schedule(tip, link) end
     local left, right, r, g, b, extras = TT.Line(result)
     if not left then return end
     tip:AddDoubleLine(left, right or " ", r, g, b, r, g, b)
@@ -202,7 +224,7 @@ function TT.UpdateRoll(frame)
     if show and type(_G.GetLootRollItemLink) == "function" then
         local ok, link = pcall(_G.GetLootRollItemLink, frame.rollID)
         if ok and type(link) == "string" and Readable(link) then
-            local result = Score(link)
+            local result = Score(link, true)    -- an item being rolled for is never the worn copy
             if result and not result.equipped and Num(result.upgradePct) and Judge() then
                 text = Judge().PercentText(result.upgradePct)
                 r, g, b = Judge().PercentColor(result.upgradePct)

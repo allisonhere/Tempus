@@ -112,6 +112,40 @@ assert(Show(picks) == "maul@16 helm@1", "the better of two two-handers; got " ..
 picks = E.Plan({ { link = "claymoreWorse", result = Res(16, -2, { replaces = { 16, 17 } }) } })
 assert(#picks == 0, "a two-hander that is no upgrade")
 
+-- With a two-hander worn (worth 100 here), a shield takes it off: both hands change and the shield sits in
+-- the off hand. It is worn next to a one-hander from the bags, never instead of one.
+local function OffHand(score)
+    return Res(17, score - 100, { replaces = { 16, 17 }, itemScore = score, characterScore = 1000 })
+end
+local function OneHand(score) return Res(16, score - 100, { itemScore = score, characterScore = 1000 }) end
+picks = E.Plan({ { link = "sword", result = OneHand(110) }, { link = "shield", result = OffHand(115) } })
+assert(Show(picks) == "sword@16 shield@17", "the shield does not shut the sword out; got " .. Show(picks))
+assert(picks[1].both == nil and picks[2].both == nil, "each goes to its own hand")
+assert(picks[1].upgrade == 10 and picks[2].upgrade == 115 and picks[2].pct == 11.5,
+    "the sword is measured against the two-hander, the shield adds all it is worth")
+picks = E.Plan({ { link = "shield", result = OffHand(115) }, { link = "helm", result = Res(1, 50) }, { link = "sword", result = OneHand(110) } })
+assert(Show(picks) == "sword@16 shield@17 helm@1", "the one-hander goes on before its shield; got " .. Show(picks))
+picks = E.Plan({ { link = "sword", result = OneHand(90) }, { link = "shield", result = OffHand(40) } })
+assert(Show(picks) == "sword@16 shield@17", "90 + 40 beats the two-hander though neither does alone; got " .. Show(picks))
+picks = E.Plan({ { link = "sword", result = OneHand(50) }, { link = "shield", result = OffHand(40) } })
+assert(#picks == 0, "50 + 40 does not: the two-hander stays; got " .. Show(picks))
+picks = E.Plan({ { link = "sword", result = OneHand(110) }, { link = "shield", result = OffHand(0) } })
+assert(Show(picks) == "sword@16", "a shield worth nothing is not put on; got " .. Show(picks))
+picks = E.Plan({ { link = "dagger", result = OneHand(60) }, { link = "sword", result = OneHand(90) },
+    { link = "buckler", result = OffHand(20) }, { link = "shield", result = OffHand(40) } })
+assert(Show(picks) == "sword@16 shield@17", "the best of each; got " .. Show(picks))
+-- Another two-hander in the bags competes with the pair.
+picks = E.Plan({ { link = "sword", result = OneHand(110) }, { link = "shield", result = OffHand(115) },
+    { link = "maul", result = Res(16, 130, { replaces = { 16, 17 } }) } })
+assert(Show(picks) == "maul@16" and picks[1].both == true, "130 beats 10 + 115; got " .. Show(picks))
+picks = E.Plan({ { link = "sword", result = OneHand(110) }, { link = "shield", result = OffHand(115) },
+    { link = "maul", result = Res(16, 120, { replaces = { 16, 17 } }) } })
+assert(Show(picks) == "sword@16 shield@17", "10 + 115 beats 120; got " .. Show(picks))
+-- No one-hander at all: a shield that beats the two-hander alone still goes on, placed by the game.
+picks = E.Plan({ { link = "shield", result = OffHand(115) } })
+assert(Show(picks) == "shield@17" and picks[1].both == true and picks[1].upgrade == 15, "got " .. Show(picks))
+assert(#E.Plan({ { link = "shield", result = OffHand(40) } }) == 0, "a shield alone that is worse than the two-hander")
+
 -- Carried and Run, against a faked game.
 local bags = {
     { id = 1, link = "helm", source = "bags" }, { id = 2, link = "ring", source = "bags" },
@@ -166,7 +200,55 @@ bags, calls, printed = { { id = 4, link = "junk", source = "bags" }, { id = 3, l
 assert(E.Run() == 0 and #calls == 0 and E.Count() == 0, "the bank is not equipped from")
 assert(#printed == 1 and printed[1]:find("nothing in your bags is an upgrade", 1, true), "and says so")
 
+-- A two-hander worn, a sword and a shield in the bags: both are put on, the sword first.
+bags = { { id = 7, link = "shield", source = "bags" }, { id = 8, link = "sword", source = "bags" } }
+results = { shield = OffHand(115), sword = OneHand(110) }
+calls, printed = {}, {}
+assert(E.Run() == 2 and table.concat(calls, " ") == "sword@16 shield@17", "got " .. table.concat(calls, " "))
+
 -- Missing modules: an empty plan, not an error.
 T.GearAdvisor.Sources = nil
 assert(#E.Carried() == 0 and E.Count() == 0)
 print("PASS: gear advisor equip (plan per slot, ring pairs, two-handers, equipping in and out of combat)")
+
+-- The real judge behind the button: a second copy of a worn item ---------------------------------------------
+-- A dual wielder wears a sword and a weak dagger, a strong ring and a weak one. The bags hold another of the
+-- same sword and another of the same ring: the links are identical to the worn ones.
+local T2 = { db = { market = { gearRole = "AUTO" } } }
+local said = {}
+T2.Print = function(_, fmt, ...) said[#said + 1] = select("#", ...) > 0 and fmt:format(...) or fmt end
+T2.Market = {
+    RoleWeights = function() return { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10, ITEM_MOD_STRENGTH_SHORT = 1 }, "Fury", "chosen", "test", "FURY" end,
+    CanUse = function() return true end,
+}
+for _, file in ipairs({ "EquipRules", "Weights", "Scoring", "Judge", "Api", "Sources", "Equip" }) do
+    assert(loadfile("Modules/GearAdvisor/" .. file .. ".lua"))("Tempus", T2)
+end
+local gear = {
+    [1] = { "Sword", "INVTYPE_WEAPON", 2, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 } },
+    [2] = { "Dagger", "INVTYPE_WEAPON", 2, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 2 } },
+    [3] = { "Ring", "INVTYPE_FINGER", 4, { ITEM_MOD_STRENGTH_SHORT = 20 } },
+    [4] = { "Weak Ring", "INVTYPE_FINGER", 4, { ITEM_MOD_STRENGTH_SHORT = 5 } },
+}
+local function Link(id) return ("|Hitem:%d::::::::60|h[%s]|h"):format(id, gear[id][1]) end
+local function Id(item) return type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)")) end
+local wornNow = { [16] = Link(1), [17] = Link(2), [11] = Link(3), [12] = Link(4) }
+local inBags = { Link(1), Link(3) }
+function UnitClass() return "Warrior", "WARRIOR" end
+function UnitLevel() return 60 end
+function GetInventoryItemLink(_, slot) return wornNow[slot] end
+C_Item = {
+    GetItemInfoInstant = function(item) local id = Id(item); return id, "Type", "Sub", gear[id][2], 1, gear[id][3], 0 end,
+    GetItemInfo = function(item) return gear[Id(item)][1], item, 2, 60, 1 end,
+    GetItemStats = function(item) return gear[Id(item)][4] end,
+    GetItemUniquenessByID = function() return false end,
+}
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and #inBags or 0 end,
+    GetContainerItemInfo = function(_, slot) return { itemID = Id(inBags[slot]), hyperlink = inBags[slot] } end,
+}
+local put = {}
+function EquipItemByName(link, slot) put[#put + 1] = link:match("%[(.-)%]") .. "@" .. tostring(slot) end
+assert(T2.GearAdvisor.Equip.Run() == 2, "the spare sword and the spare ring are upgrades: " .. tostring(said[1]))
+assert(table.concat(put, " ") == "Sword@17 Ring@12", "each beside its worn twin; got " .. table.concat(put, " "))
+print("PASS: gear advisor equip (a second copy of a worn sword or ring goes in the other slot)")

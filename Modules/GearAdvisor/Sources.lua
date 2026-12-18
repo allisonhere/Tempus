@@ -1,6 +1,6 @@
 -- Gear Advisor: where gear can come from without the auction house. Two lists of candidates: items a saved
 -- profession recipe makes, and gear the account already holds (bags, bank, other characters). Nothing is
--- scored here: the caller passes each entry's link to Api.ScoreItem.
+-- scored here: the caller passes each entry's link to Api.ScoreItem, as a spare (none of it is worn).
 local _, T = ...
 local GA = T.GearAdvisor or {}
 T.GearAdvisor = GA
@@ -27,6 +27,7 @@ local WEAPON, ARMOR = 2, 4
 -- that cannot be worn at all.
 local NOT_GEAR = { [""] = true, INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_NON_EQUIP = true,
     INVTYPE_NON_EQUIP_IGNORE = true }
+S.NOT_GEAR = NOT_GEAR   -- the judge's client side tells non-gear by the same list
 
 -- true for wearable armor and weapons, false for anything else, nil when the game cannot say.
 local function IsGear(item)

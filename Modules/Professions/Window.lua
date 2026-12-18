@@ -643,7 +643,10 @@ local function PaintGuide(m)
     local side = Guides.Faction()
     Head(("The road to %d"):format(Planner.MAX), ("%d of %d"):format(m.skill, Planner.MAX))
     if guide and guide.notes and #guide.notes > 0 then Text("- " .. table.concat(guide.notes, "\n- ")) end
-    for i, stage in ipairs(Planner.Guide(m)) do
+    -- A step belongs to the rank it starts in, but one that starts in a finished rank and is still going
+    -- (70 to 115 at a skill of 90) has to show somewhere: the first unfinished rank takes those too.
+    local firstOpen = true
+    for _, stage in ipairs(Planner.Guide(m)) do
         local row = Take("stage", 56, 4)
         local done, current = stage.state == "done", stage.state == "current"
         row.name:SetText(stage.name)
@@ -658,15 +661,18 @@ local function PaintGuide(m)
         if done then badge = "Done"
         elseif current then badge = stage.trained and ("You are here: %d"):format(m.skill) or "Train this rank to go on"
         elseif stage.trained then badge = "Learned"
-        elseif stage.canTrain then badge = "Ready to learn at a trainer"
-        else badge = ("Trainer at %d skill"):format(stage.needs) end
+        elseif stage.canTrain then badge = "Ready to learn " .. Planner.How(stage)
+        else badge = ("%s at %d skill"):format(stage.how == "book" and "Book" or stage.how == "quest" and "Quest" or "Trainer", stage.needs) end
         row.badge:SetText(badge)
         Color(row.badge, done and GOOD or (stage.canTrain or (current and not stage.trained)) and GOLD or current and T.accent or S.C.muted)
         if not done then
             -- Learning the rank comes first: when, and from whom.
             if not stage.trained and stage.needs then
-                Text(stage.canTrain and ("Visit a %s trainer and learn %s. It needs %d skill and raises the cap to %d."):format(m.name, stage.name, stage.needs, stage.to)
-                    or ("Learn %s at a trainer once you reach %d skill."):format(stage.name, stage.needs), stage.canTrain and GOLD or S.C.muted)
+                local how = Planner.How(stage)
+                Text(stage.canTrain and (stage.how
+                        and ("Learn %s %s. It needs %d skill and raises the cap to %d."):format(stage.name, how, stage.needs, stage.to)
+                        or ("Visit a %s trainer and learn %s. It needs %d skill and raises the cap to %d."):format(m.name, stage.name, stage.needs, stage.to))
+                    or ("Learn %s %s once you reach %d skill."):format(stage.name, how, stage.needs), stage.canTrain and GOLD or S.C.muted)
                 for _, rank in ipairs(guide and guide.trainers and guide.trainers.ranks or {}) do
                     if rank.rank == stage.name then
                         if rank.note then Text(rank.note) end
@@ -675,9 +681,10 @@ local function PaintGuide(m)
                 end
             end
             if guide then
-                for _, step in ipairs(Guides.Mine(Guides.StepsIn(guide, i == 1 and 0 or stage.from, stage.to), side)) do
+                for _, step in ipairs(Guides.Mine(Guides.StepsIn(guide, firstOpen and 0 or stage.from, stage.to), side)) do
                     if step.to > m.skill then GuideStep(step, m, side) end
                 end
+                firstOpen = false
             else
                 local lines = {}
                 if current and m.plan then
@@ -818,13 +825,14 @@ local function PaintStrip(list, selected)
     for i, prof in ipairs(list) do
         local chip = Chip(i)
         local cap = prof.max or Planner.MAX
-        local rank = Planner.Rank(cap)
-        local due = Planner.TrainerDue(prof.skill, cap)
+        local rank = Planner.Rank(cap, prof.name)
+        local due = Planner.TrainerDue(prof.skill, cap, prof.name)
         local maxed = prof.skill >= Planner.MAX
         chip.profession = prof.name
         chip.selected = prof.name == selected
         chip.tip = ("%s, %d of %d.%s"):format(rank and rank.name or "Skill", prof.skill, cap,
-            maxed and " Maxed out." or due and (" A trainer can teach you %s now."):format(due.name) or "")
+            maxed and " Maxed out." or due and (due.how and (" You can learn %s %s now."):format(due.name, Planner.How(due))
+                or (" A trainer can teach you %s now."):format(due.name)) or "")
         chip:ClearAllPoints()
         chip:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width + CHIP_GAP), 0)
         chip:SetSize(width, STRIP_H - 8)
@@ -845,7 +853,8 @@ local function X(skill) return math.max(0, math.min(1, skill / Planner.MAX)) * P
 local function PaintHeader(m)
     local f = Win.frame
     local cap = m.max or Planner.MAX
-    local rank = Planner.Rank(cap)
+    local ladder = Planner.Ladder(m.name)
+    local rank = Planner.Rank(cap, m.name)
     f.icon:SetTexture(m.icon or NO_ICON)
     f.name:SetText(m.name)
     f.rank:SetText(("%s  ·  %s"):format(rank and rank.name or "Skill",
@@ -862,8 +871,13 @@ local function PaintHeader(m)
         L.target:SetPoint("CENTER", L, "LEFT", X(target), 0)
     end
     for i, label in ipairs(L.labels) do
-        local r = Planner.LADDER[i]
-        Color(label, r == rank and S.C.text or S.C.muted)
+        Color(label, ladder[i] == rank and S.C.text or S.C.muted)
+        -- Where the rank can be learned differs by profession (Artisan First Aid needs 225, not 200).
+        local notch = L.notches[i]
+        if notch then
+            notch:ClearAllPoints()
+            notch:SetPoint("BOTTOM", L, "TOPLEFT", X(ladder[i].needs), 1)
+        end
     end
     local canAim = m.plan ~= nil and m.skill < cap
     f.toValue:SetText(canAim and tostring(target) or "-")
@@ -920,7 +934,7 @@ local function Build()
     L.fill:SetPoint("BOTTOMLEFT", 0, 0)
     L.target = S.Tex(L, "OVERLAY", GOLD, 2)
     L.target:SetSize(2, 20)
-    L.labels = {}
+    L.labels, L.notches = {}, {}
     for i, rank in ipairs(Planner.LADDER) do
         local from = i == 1 and 0 or rank.from
         if i > 1 then
@@ -932,6 +946,7 @@ local function Build()
             local notch = S.Tex(L, "OVERLAY", GOLD, 1)
             notch:SetSize(2, 4)
             notch:SetPoint("BOTTOM", L, "TOPLEFT", X(rank.needs), 1)
+            L.notches[i] = notch
         end
         local label = S.Text(L, 10, S.C.muted)
         label:SetPoint("TOP", L, "BOTTOMLEFT", (X(from) + X(rank.to)) / 2, -4)
@@ -940,7 +955,7 @@ local function Build()
         L.labels[i] = label
     end
     L:EnableMouse(true)
-    T.UI.Tooltip(L, "Rank ladder", "The bright fill is your skill and the pale fill is how far your rank reaches. Each gold notch is the skill at which the next rank can be learned from a trainer (50, 125 and 200). The gold line is the level the plan aims for.")
+    T.UI.Tooltip(L, "Rank ladder", "The bright fill is your skill and the pale fill is how far your rank reaches. Each gold notch is the skill at which the next rank can be learned. The gold line is the level the plan aims for.")
 
     -- One row: the tabs on the left, the level the plan aims for on the right.
     local row = -(STRIP_H + HEAD_H + 2)
@@ -995,7 +1010,7 @@ local function Build()
     f.openButton:SetPoint("BOTTOMRIGHT", 0, 4)
     T.UI.Tooltip(f.openButton, "Open in game", "Opens the game's own window for this profession. Tempus reads its recipes when it opens.")
     f.copyButton = T.UI.FlatButton(f, "Copy as text", 112, 24, function()
-        if Win.model then T.Professions.Module.ShowPlan(Win.model.name, DB().target) end
+        if Win.model then T.Professions.Module.ShowPlan(Win.model.name, Target(Win.model)) end
     end)
     f.copyButton:SetPoint("RIGHT", f.openButton, "LEFT", -6, 0)
     T.UI.Tooltip(f.copyButton, "Copy as text", "The plan as plain text, to paste somewhere else.")
@@ -1065,8 +1080,15 @@ function Win.SetTab(tab)
     Win.Refresh()
 end
 
+-- Pick a profession. The level to plan to was set for the one before it, so it goes back to the rank cap.
+local function Pick(name)
+    local db = DB()
+    if db.profession ~= name then db.target = 0 end
+    db.profession = name
+end
+
 function Win.Select(name)
-    DB().profession = name
+    Pick(name)
     if Win.frame then Win.frame.resetScroll = true end
     Win.Refresh()
 end
@@ -1074,7 +1096,7 @@ end
 -- Open the Tempus window on the Professions page, on a profession and target level when given.
 function Win.Open(name, target)
     local db = DB()
-    if name then db.profession = name end
+    if name then Pick(name) end
     if target then db.target = target end
     if Win.frame then Win.frame.resetScroll = true end
     T.Options:Open(Win.PAGE)

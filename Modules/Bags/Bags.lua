@@ -305,7 +305,6 @@ function B:SetCarriedShown(shown)
         self.carriedWindow.frame:Show()
         self:Refresh("CARRIED")
     else
-        self.viewing = nil
         self.carriedWindow.frame:Hide()
     end
 end
@@ -313,6 +312,11 @@ end
 function B:Toggle(scope)
     if scope == "BANK" then
         if self.bankWindow then self.bankWindow.frame:SetShown(not self.bankWindow.frame:IsShown()) end
+        return
+    end
+    -- The module is switched off and never started: the info bar's Bag Space and Gold open the game's own bags.
+    if not self.client then
+        ToggleAllBags()
         return
     end
     if self.state == "CLAIMED" then

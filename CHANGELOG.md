@@ -5,6 +5,26 @@
 ### Changed
 - **Empty quiver and ammo pouch slots sit with the ammo.** In Grid view, with empty slots shown, the free slots of a quiver or ammo pouch now sit in the bottom block right after your arrows and shot instead of in the middle of the bags.
 
+### Fixed
+- **Profession guide shows the step you are on.** A guide step that starts in one rank and ends in the next (Herbalism 70 to 115 and others) vanished from the Guide tab once the first rank was finished, leaving no "you are here" step. It now stays until you are past it.
+- **First Aid, Cooking and Fishing ranks.** Expert comes from a book and Artisan from a quest at 225 skill, not from a trainer at 200. The Plan and Guide tabs, the profession chips and the chat reminder now say so, and no longer send you to a trainer at 200.
+- **Profession plan level.** The level picked under "Plan to" no longer carries over to another profession, and **Copy as text** copies the plan the window shows instead of "Nothing to do" when your skill has passed the saved level.
+- **Opening a profession from Tempus.** A profession the game cannot open a window for now says so instead of doing nothing, and looking at another player's linked profession no longer prints the "could not read this profession" message.
+- **Guide corrections.** First Aid lists Linen and Wool Cloth once with the totals. Kali Healtouch and Thrawn Boltar are marked Alliance, so Horde characters are no longer sent to them. The Engineering PvP alternative names the extra powder and cloth it needs.
+- **Gear Advisor keeps the best upgrades when you flip a column.** Clicking Score, Gain or Price twice used to list the worst eight items per slot. It now lists the same best eight, in reverse order.
+- **Budget plan (`/tempus gearplan`).** The plan looks at every upgrade in your last scan instead of only what the window's sort and the auction house filters let through. It no longer suggests more hand items than you can hold, and items the game cannot load stop counting as "still loading".
+- **A second copy of gear you wear.** A spare ring, trinket or one-hand weapon identical to one you wear was labeled "Equipped" and never offered. It is now scored for the other slot, in tooltips, bags, quest rewards and the Equip button.
+- **Equipping with a two-hander worn.** The Equip button now puts on a shield or off-hand item from your bags, and "equip upgrades" equips a one-hander with the shield instead of the shield alone.
+- **Gear scores right after login.** A percent worked out while your worn gear was still loading could be far too high and stayed wrong until you changed gear. It now corrects itself. After a level up, scores use the new level at once.
+- **Gear Advisor list.** Off-hand weapons are no longer offered to characters who cannot dual wield, shaman tanks are no longer told to drop their shield for a two-hander, gear that needs a profession skill appears as soon as you reach it, and the max price and "only what I can afford" settings now apply to craftable gear.
+- **Gear Advisor details.** A craft with an unknown material cost no longer gets "Best you can afford" or "Small upgrade", a price exactly as old as your stale setting is treated as old everywhere, the window asks again by itself when the game does not answer an item request, and the "Rank upgrades by" setting no longer shows text like `BIGGEST_REV`.
+- **Gear score tooltips and commands.** A tooltip that refreshed after its item loaded keeps lines such as Soulbound and durability, potions and other non-gear no longer cause repeated retries, `/tempus judge` accepts item links in any color style, and group score requests the game refuses now say so. Long item lists are answered at a pace the game does not drop.
+- **Info bar in combat.** Changing settings during combat no longer triggers "Interface action failed because of an AddOn". The bar's size, position and slot count update when combat ends.
+- **Info bar with the Bags module off.** Clicking Bag Space or Gold now opens the game's own bags instead of doing nothing.
+- **Escape closes the bags only.** Pressing Escape with the bags open used to open the game menu as well.
+- **Bags stay open after a vendor.** Bags you opened yourself no longer close when you leave a vendor, the bank, the mailbox or the auction house. Bags the vendor opened still close with it.
+- **No doubled cooldown sweep in combat.** An item on an action bar no longer gets a second, darker sweep over the game's own during combat.
+
 ## 2.27.0
 
 ### Added

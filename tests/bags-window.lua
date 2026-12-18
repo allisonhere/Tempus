@@ -35,11 +35,13 @@ local function Widget(kind)
     end })
 end
 
-function CreateFrame(kind, _, parent)
+function CreateFrame(kind, name, parent)
     local frame = Widget(kind)
     frame.parent = parent
+    if name then _G[name] = frame end
     return frame
 end
+UISpecialFrames = {}
 UIParent = Widget("Frame")
 GameTooltip = Widget("Frame")
 ITEM_QUALITY_COLORS = { [0] = { r = 0.6, g = 0.6, b = 0.6 }, [1] = { r = 1, g = 1, b = 1 },
@@ -205,5 +207,27 @@ assert(not window.chipRow.shown and not window.bagBar.frame.shown, "chips and ba
 
 bank:Render(snapshot, I.Project(snapshot, "GRID", "", true))
 assert(Bags.Window.FormatMoney(0) == "|cffc87f4a0|rc" and Bags.Window.FormatMoney(10101):find("1|rg"), "money formatting")
+
+-- Escape: the game hides every shown frame named in UISpecialFrames and, when it found one, does not open
+-- the game menu (Blizzard's CloseSpecialWindows). The bags window must be one of them.
+do
+    local function CloseSpecialWindows()
+        local found
+        for _, name in pairs(UISpecialFrames) do
+            local frame = _G[name]
+            if frame and frame:IsShown() then
+                frame:Hide()
+                if frame.scripts.OnHide then frame.scripts.OnHide(frame) end
+                found = 1
+            end
+        end
+        return found
+    end
+    window.frame:Show()
+    owner.viewing = { key = "Alt - Realm", storage = "CARRIED" }
+    assert(CloseSpecialWindows() == 1 and not window.frame:IsShown(), "Escape closes the bags instead of opening the game menu")
+    assert(owner.viewing == nil, "closed this way, the window opens on this character's own bags next time")
+    assert(CloseSpecialWindows() == nil, "with the bags closed, Escape is free to open the game menu")
+end
 
 print("PASS: bag window renders marks, sections, footer and bag bar without errors")

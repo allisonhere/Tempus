@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.2
+
+### Changed
+- **Gear Report is copy and paste.** **Share my gear data** used to whisper the report to a character that had to be online at the same moment, so most reports never arrived. It now opens the report as text, with a link beside it: copy the report, open the link, and paste it into a new issue on the Tempus GitHub page. Nothing is sent from the game, the report holds no character, realm or account name, and a report an older version left waiting to be whispered is dropped.
+
 ## 2.27.1
 
 ### Changed

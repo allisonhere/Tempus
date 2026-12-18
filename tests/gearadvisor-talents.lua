@@ -94,22 +94,7 @@ for _, want in ipairs({ "Tempus gear data", "Build: (type your build here", "Hum
     assert(rep:find(want, 1, true), "report is missing: " .. want)
 end
 assert(not rep:find("|c", 1, true), "colour codes are stripped")
-local parts = T.Market.SplitForChat("one\n\n  two|cffaabbcc  \n" .. string.rep("word ", 100), 50)
-assert(parts[1] == "one" and parts[2] == "two/cffaabbcc", parts[2])
-for _, line in ipairs(parts) do assert(#line <= 50 and not line:find("|", 1, true), line) end
-assert(#parts >= 4 and #T.Market.SplitForChat(nil) == 0)
-print("PASS: gear report text and whisper split")
-
--- The report goes to the character on the sender's faction.
-UnitFactionGroup = function() return "Horde" end
-assert(T.Market.DefaultReportTo() == "Daily Reports")
-UnitFactionGroup = function() return "Alliance" end
-assert(T.Market.DefaultReportTo() == "Daily Reporter")
-UnitFactionGroup = function() return "Neutral" end
-assert(T.Market.DefaultReportTo() == "", "no default for a faction without one")
-UnitFactionGroup = nil
-assert(T.Market.DefaultReportTo() == "")
-print("PASS: the report recipient follows the sender's faction")
+print("PASS: gear report text")
 
 -- Builds from the tab the points sit in (tabs split by talent x position).
 local wl = { { "AFFLICTION", 3920 }, { "DEMONOLOGY", 7950 }, { "DESTRUCTION", 1000000000 } }
@@ -127,26 +112,6 @@ T.GearAdvisor.TalentTabs = { DRUID = wl }
 assert(TL.ForPlayer("DRUID", 25) == "DESTRUCTION", "the player's points sit in the third tab")
 T.GearAdvisor.TalentTabs = nil
 print("PASS: build detection from talent tabs")
-
--- A name saved from an earlier build is replaced by the current default.
-UnitFactionGroup = function() return "Alliance" end
-assert(T.Market.FixReportTo("Dailyreporter") == "Daily Reporter" and T.Market.FixReportTo("dailyreports") == "Daily Reporter")
-assert(T.Market.FixReportTo("My Friend") == "My Friend" and T.Market.FixReportTo(nil) == nil, "other names are kept")
-UnitFactionGroup = nil
-print("PASS: old default recipients are replaced")
-
--- The mail version is short enough for two or three mails, and carries the typed build.
-assert(T.Market.BuildFrom("Tempus gear data\nBuild: Destruction\nx") == "Destruction")
-assert(T.Market.BuildFrom("Build: (type your build here, for example Destruction)") == "" and T.Market.BuildFrom(nil) == "")
-GetInventoryItemLink = function(_, slot) if slot <= 17 and slot ~= 4 and slot ~= 16 then return "item" .. slot end end
-C_Item.GetItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 12, ITEM_MOD_STAMINA_SHORT = 8, RESISTANCE0_NAME = 120, ITEM_MOD_SPELL_POWER_SHORT = 7 } end
-UnitFactionGroup = function() return "Alliance" end
-local compact = T.Market.CompactReport("Destruction")
-assert(compact:find("Build: Destruction", 1, true) and compact:find("DRUID L22 Alliance form3", 1, true) and compact:find("s1 i23 AGILITY12 SPELL_POWER7 STAMINA8 RESISTANCE0_NAME120", 1, true), compact)
-assert(compact:find("Keys: AGILITY RESISTANCE0_NAME SPELL_POWER STAMINA", 1, true), compact)
-assert(#compact < 1300 and #T.Market.CompactReport("") > 0, "short enough for three mails: " .. #compact)
-assert(compact:find("Build: Destruction") and T.Market.CompactReport(""):find("Build: ?", 1, true))
-print("PASS: the mail report is short")
 
 -- Stat values are tidied: no long decimal tails in the report.
 assert(T.Market.Tidy(1.3793103694916) == "1.4" and T.Market.Tidy(12) == "12" and T.Market.Tidy(17.5) == "17.5" and T.Market.Tidy("x") == "x")

@@ -1,7 +1,7 @@
 -- Tempus scans the auction house itself (C_AuctionHouse.ReplicateItems) and keeps the lowest
 -- buyout per item for each realm, account-wide. No other addon is involved.
 local _, T = ...
-local M = { defaults = { tooltips = true, staleDays = 3, autoScan = false, upgradeMinGain = 3, upgradeSort = "VALUE", planGold = 0, reportTo = "", mailQueue = false, whisperQueue = false, gearRole = "AUTO", gearRoleLast = false, upgradeAffordable = false, upgradeMaxGold = 0, upgradeUseAHFilters = true, upgradePos = false } }
+local M = { defaults = { tooltips = true, staleDays = 3, autoScan = false, upgradeMinGain = 3, upgradeSort = "VALUE", planGold = 0, gearRole = "AUTO", gearRoleLast = false, upgradeAffordable = false, upgradeMaxGold = 0, upgradeUseAHFilters = true, upgradePos = false } }
 T.Market = M
 
 local SCAN_COOLDOWN = 15 * 60       -- the client only serves a full replicate about every 15 minutes
@@ -305,11 +305,7 @@ function M:EnsureFrame()
     local f = CreateFrame("Frame")
     f:RegisterEvent("AUCTION_HOUSE_SHOW")
     f:RegisterEvent("AUCTION_HOUSE_CLOSED")
-    f:RegisterEvent("MAIL_SHOW")
-    f:RegisterEvent("CHAT_MSG_SYSTEM")
-    f:RegisterEvent("PLAYER_LOGIN")
-    f:RegisterEvent("MAIL_SEND_SUCCESS")
-    f:SetScript("OnEvent", function(_, event, arg1)
+    f:SetScript("OnEvent", function(_, event)
         if event == "AUCTION_HOUSE_SHOW" then
             M.ahOpen = true
             if T:ModuleEnabled("market") then
@@ -319,14 +315,6 @@ function M:EnsureFrame()
         elseif event == "AUCTION_HOUSE_CLOSED" then
             M.ahOpen = false
             if M.scanning then M:Fail("the auction house was closed.") end
-        elseif event == "CHAT_MSG_SYSTEM" then
-            M:OnSystemMessage(arg1)
-        elseif event == "PLAYER_LOGIN" then
-            M:ResumeWhisper()
-        elseif event == "MAIL_SHOW" then
-            M:OfferQueuedMail()
-        elseif event == "MAIL_SEND_SUCCESS" then
-            M:MailSent()
         elseif event == "REPLICATE_ITEM_LIST_UPDATE" and M.scanning and not M.processing then
             M.processing = true
             M.frame:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
@@ -340,173 +328,10 @@ T:NewModule("market", {
     label = "Auction values",
     desc = "Tempus scans the auction house itself and shows the lowest buyout on item tooltips.",
     defaults = M.defaults,
-    OnEnable = function() M:EnsureFrame(); M:HookTooltips() end,
+    OnEnable = function()
+        -- The gear data report used to go out as whispers or mail: a queue an older build saved is dropped.
+        local db = T.db.market
+        db.whisperQueue, db.mailQueue, db.reportTo = nil, nil, nil
+        M:EnsureFrame(); M:HookTooltips()
+    end,
 })
-
--- Mailing the gear data report ---------------------------------------------------------------------
--- The report is queued, and the next time you open a mailbox Tempus asks whether to send it. It only fills
--- in the Send Mail tab (recipient, subject, text); you press Send yourself, once per part.
-
--- Text cut into mail-sized parts at line breaks (a mail holds about 500 characters).
-function M.MailParts(text, max)
-    max = max or 450
-    local parts, cur = {}, ""
-    for line in tostring(text or ""):gmatch("[^\n]+") do
-        line = line:gsub("|", "/")
-        while #line > max do
-            if cur ~= "" then parts[#parts + 1] = cur; cur = "" end
-            parts[#parts + 1] = line:sub(1, max)
-            line = line:sub(max + 1)
-        end
-        if #cur + #line + 1 > max and cur ~= "" then parts[#parts + 1] = cur; cur = "" end
-        cur = cur == "" and line or (cur .. "\n" .. line)
-    end
-    if cur ~= "" then parts[#parts + 1] = cur end
-    return parts
-end
-
-function M:QueueReportMail(to, text)
-    to = tostring(to or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    local parts = M.MailParts(text)
-    if to == "" or #parts == 0 or not T.db.market then return false end
-    T.db.market.mailQueue = { to = to, parts = parts, total = #parts, at = time(), v = 2 }
-    T:Print("queued %d mail%s to %s. Tempus will ask when you open a mailbox.", #parts, #parts == 1 and "" or "s", to)
-    return true
-end
-
--- A mail sent by hand with the report's subject counts as sent too (so a queue never outlives its mails).
-local function HookSend()
-    if M.sendHooked or not hooksecurefunc then return end
-    local function onSend(_, subject)
-        local q = T.db and T.db.market and T.db.market.mailQueue
-        if q and type(subject) == "string" and subject:find("^Tempus gear data") then q.filled = true end
-    end
-    if C_Mail and C_Mail.SendMail and pcall(hooksecurefunc, C_Mail, "SendMail", function(to, subject) onSend(to, subject) end) then
-        M.sendHooked = true
-    elseif SendMail and pcall(hooksecurefunc, "SendMail", function(to, subject) onSend(to, subject) end) then
-        M.sendHooked = true
-    end
-end
-
-function M:FillMail()
-    HookSend()
-    local q = T.db.market and T.db.market.mailQueue
-    if not (q and q.parts and q.parts[1]) then return false end
-    if MailFrameTab_OnClick then pcall(MailFrameTab_OnClick, nil, 2) end
-    if not (SendMailNameEditBox and SendMailSubjectEditBox and SendMailBodyEditBox) then
-        T:Print("the Send Mail tab is not available.")
-        return false
-    end
-    SendMailNameEditBox:SetText(q.to)
-    SendMailSubjectEditBox:SetText(("Tempus gear data (%d/%d)"):format(q.total - #q.parts + 1, q.total))
-    SendMailBodyEditBox:SetText(q.parts[1])
-    q.filled = true
-    T:Print("gear data filled in for %s. Press Send.", q.to)
-    return true
-end
-
-function M:OfferQueuedMail()
-    self:DropOldMailQueue()
-    local q = T.db and T.db.market and T.db.market.mailQueue
-    if not (q and q.parts and q.parts[1]) then return end
-    if M.FixReportTo then q.to = M.FixReportTo(q.to) end
-    -- Offered only while a report is queued. Two refusals, or two weeks, and the queue is dropped so it never nags.
-    if q.at and time() - q.at > 14 * 86400 then
-        T.db.market.mailQueue = false
-        return
-    end
-    T:Confirm(("Mail your gear data to %s? It is %d short mail%s; you press Send for each."):format(q.to, #q.parts, #q.parts == 1 and "" or "s"),
-        function() M:FillMail() end, "Fill in the mail", function()
-            q.declined = (q.declined or 0) + 1
-            if q.declined >= 2 then
-                T.db.market.mailQueue = false
-                T:Print("gear data mail dropped. Press Mail it later on the Gear Report page to queue it again.")
-            end
-        end)
-end
-
--- After a send, move to the next part, or finish.
-function M:MailSent()
-    local q = T.db and T.db.market and T.db.market.mailQueue
-    if not (q and q.parts and q.filled) then return end
-    table.remove(q.parts, 1)
-    q.filled = nil
-    if #q.parts == 0 then
-        T.db.market.mailQueue = false
-        T:Print("gear data mailed to %s. Thank you!", q.to)
-    elseif C_Timer and C_Timer.After then
-        C_Timer.After(0.6, function() M:FillMail() end)
-    end
-end
-
--- Sending the report by whisper, waiting for the person to come online -----------------------------------
--- The first line is a probe: if the game answers that nobody by that name is playing, the report stays queued
--- and Tempus checks again every 30 minutes (and again after you log in) for a day. Once a line goes through,
--- the rest follow. It only runs after the player accepts the notice, and only to the faction's report character.
-local RETRY_EVERY, GIVE_UP = 1800, 86400
-
-function M:QueueWhisper(to, text)
-    to = tostring(to or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    local lines = M.SplitForChat and M.SplitForChat(text) or {}
-    if to == "" or #lines == 0 or not T.db.market then return false end
-    T.db.market.whisperQueue = { to = to, lines = lines, at = time() }
-    self:PumpWhisper()
-    return true
-end
-
--- The whole share in one call: the report for the character on your faction, sent in the background. Chat
--- shows the whispers as usual, and one Tempus line when it is done; nothing is filtered or hidden.
-function M:SendReport()
-    local to = M.DefaultReportTo and M.DefaultReportTo()
-    if not to or to == "" or not M.CompactReport then return false end
-    return self:QueueWhisper(to, M.CompactReport(""))
-end
-
--- A mail queued by an older build (the report window's Mail it later, now only reachable from a developer
--- command) is dropped, so a forgotten queue can never prompt at a mailbox.
-function M:DropOldMailQueue()
-    local q = T.db and T.db.market and T.db.market.mailQueue
-    if q and q.v ~= 2 then T.db.market.mailQueue = false end
-end
-
-function M:ResumeWhisper()
-    self:DropOldMailQueue()
-    local q = T.db and T.db.market and T.db.market.whisperQueue
-    if q and C_Timer and C_Timer.After then C_Timer.After(10, function() M:PumpWhisper() end) end
-end
-
-function M:OnSystemMessage(msg)
-    local q = T.db and T.db.market and T.db.market.whisperQueue
-    if not (q and self.probing and type(msg) == "string") then return end
-    local pattern = _G.ERR_CHAT_PLAYER_NOT_FOUND_S or "No player named '%s' is currently playing."
-    local escaped = pattern:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", ".+")
-    if msg:find("^" .. escaped .. "$") and msg:lower():find(q.to:lower(), 1, true) then self.probeFailed = true end
-end
-
-function M:PumpWhisper()
-    local q = T.db and T.db.market and T.db.market.whisperQueue
-    if not q or self.probing then return end
-    if time() - (q.at or time()) > GIVE_UP then
-        T.db.market.whisperQueue = false
-        T:Print("gear data to %s was not sent: they did not come online in a day.", q.to)
-        return
-    end
-    self.probing, self.probeFailed = true, false
-    pcall(SendChatMessage, q.lines[1], "WHISPER", nil, q.to)
-    C_Timer.After(3, function()
-        M.probing = false
-        local cur = T.db.market.whisperQueue
-        if cur ~= q then return end
-        if M.probeFailed then
-            C_Timer.After(RETRY_EVERY, function() M:PumpWhisper() end)
-            return
-        end
-        for i = 2, #q.lines do
-            C_Timer.After((i - 1) * 0.5, function() pcall(SendChatMessage, q.lines[i], "WHISPER", nil, q.to) end)
-        end
-        C_Timer.After(#q.lines * 0.5 + 0.5, function()
-            if T.db.market.whisperQueue == q then T.db.market.whisperQueue = false end
-            T:Print("gear data sent to %s. Thank you!", q.to)
-        end)
-    end)
-end

@@ -40,7 +40,17 @@ local M = T.Market
 
 -- before any scan: nothing stored, tooltip stays quiet
 assert(not M:Quote('item:123', 123))
+-- A report an older build left queued as whispers or mail is dropped: nothing in this build sends it.
+local chatted = 0
+SendChatMessage = function() chatted = chatted + 1 end
+T.db.market.whisperQueue = { to = 'Daily Reporter', lines = { 'Tempus gear data' }, at = now }
+T.db.market.mailQueue = { to = 'Daily Reporter', parts = { 'p' }, total = 1, at = now, v = 2 }
+T.db.market.reportTo = 'Someone'
 module.OnEnable(); module.OnEnable()
+for _, fn in ipairs(timeouts) do fn() end
+assert(T.db.market.whisperQueue == nil and T.db.market.mailQueue == nil and T.db.market.reportTo == nil, 'old report queues are dropped')
+assert(chatted == 0 and not frames[#frames].events.CHAT_MSG_SYSTEM and not frames[#frames].events.MAIL_SHOW, 'no whisper goes out and no mailbox is watched')
+SendChatMessage = nil
 post(GameTooltip, { id = 123 }); assert(#GameTooltip.lines == 0, 'quiet before first scan')
 
 -- scanning needs the API and an open house
@@ -129,85 +139,3 @@ assert(light.fillWidth == 126 and light.reverse[1] < 0.1, 'light accent: dark nu
 assert(M.ProgressState('x', -3, 100, nil).fillWidth == 0 and M.ProgressState('x', 7, 100, nil).fillWidth == 100, 'fraction is clamped')
 assert(M.ProgressState('x', nil, 100, nil).fillWidth == 0 and M.ProgressState('x', 0 / 0, 100, nil).fillWidth == 0, 'no fraction, empty bar')
 
--- Mailing the report: cut into mail-sized parts, queued, offered at a mailbox, one part per send.
-local long = {}
-for i = 1, 40 do long[#long + 1] = 'line number ' .. i .. ' with some words to fill the space' end
-local mparts = M.MailParts(table.concat(long, '\n'), 450)
-assert(#mparts >= 4, #mparts)
-for _, part in ipairs(mparts) do assert(#part <= 450 and not part:find('|', 1, true)) end
-assert(#M.MailParts('') == 0 and M.MailParts('a|b')[1] == 'a/b' and #M.MailParts(string.rep('x', 1000), 450) == 3, 'long lines are cut too')
-T.db.market = T.db.market or {}
-local confirmed, sent = nil, {}
-T.Confirm = function(_, text, accept) confirmed = { text = text, accept = accept } end
-local function box() return { SetText = function(self, t) self.text = t end } end
-SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox = box(), box(), box()
-assert(not M:QueueReportMail('', 'text') and not M:QueueReportMail('Friend', ''), 'needs a name and text')
-assert(M:QueueReportMail(' Allie ', table.concat(long, '\n')) and T.db.market.mailQueue.to == 'Allie' and T.db.market.mailQueue.total == #mparts)
-M:OfferQueuedMail()
-assert(confirmed and confirmed.text:find('Allie') and SendMailNameEditBox.text == nil, 'asks first, fills nothing yet')
-confirmed.accept()
-assert(SendMailNameEditBox.text == 'Allie' and SendMailSubjectEditBox.text == ('Tempus gear data (1/%d)'):format(#mparts) and SendMailBodyEditBox.text == mparts[1], 'part one filled in')
-C_Timer = { After = function(_, fn) fn() end }
-M:MailSent()
-assert(SendMailSubjectEditBox.text == ('Tempus gear data (2/%d)'):format(#mparts) and SendMailBodyEditBox.text == mparts[2], 'the next part follows a send')
-for _ = 3, #mparts do M:MailSent() end
-M:MailSent()
-assert(T.db.market.mailQueue == false, 'finished: queue cleared')
-confirmed = nil; M:OfferQueuedMail(); assert(confirmed == nil, 'nothing queued, nothing asked')
-M:MailSent()
-SendMailNameEditBox, SendMailSubjectEditBox, SendMailBodyEditBox = nil, nil, nil
-
--- The mailbox prompt: only while a report is queued, and it stops nagging after two refusals or two weeks.
-T.Confirm = function(_, text, accept, label, decline) confirmed = { text = text, accept = accept, decline = decline } end
-T.db.market.mailQueue = false
-confirmed = nil; M:OfferQueuedMail(); assert(confirmed == nil, 'empty queue: no prompt')
-assert(M:QueueReportMail('Allie', 'some report text'))
-confirmed = nil; M:OfferQueuedMail(); assert(confirmed, 'queued: prompt')
-confirmed.decline(); assert(T.db.market.mailQueue, 'one refusal keeps the queue')
-confirmed = nil; M:OfferQueuedMail(); confirmed.decline()
-assert(T.db.market.mailQueue == false, 'two refusals drop the queue')
-assert(M:QueueReportMail('Allie', 'some report text'))
-T.db.market.mailQueue.at = time() - 15 * 86400
-confirmed = nil; M:OfferQueuedMail()
-assert(confirmed == nil and T.db.market.mailQueue == false, 'a queue older than two weeks is dropped without asking')
-
--- Sending by whisper waits for the person to come online: a probe line first, the rest only once it goes through.
-M.SplitForChat = function(text) local t = {} for l in tostring(text):gmatch("[^\n]+") do t[#t + 1] = l end return t end
-local whispers, timers = {}, {}
-SendChatMessage = function(msg, kind, _, to) whispers[#whispers + 1] = to .. ': ' .. msg end
-C_Timer = { After = function(delay, fn) timers[#timers + 1] = { delay = delay, fn = fn } end }
-local function run() local list = timers; timers = {}; for _, t in ipairs(list) do t.fn() end end
-T.db.market.whisperQueue = false
-assert(not M:QueueWhisper('', 'x') and not M:QueueWhisper('Friend', ''), 'needs a name and text')
-assert(M:QueueWhisper('Daily Reporter', 'line one\nline two\nline three'))
-assert(not M.filtersInstalled, 'nothing is filtered or hidden')
-assert(#whispers == 1 and whispers[1] == 'Daily Reporter: line one', 'only the probe goes first')
-M:OnSystemMessage("No player named 'Daily Reporter' is currently playing.")
-run()
-assert(T.db.market.whisperQueue and #whispers == 1, 'offline: stays queued, nothing more sent')
-assert(timers[1] and timers[1].delay == 1800, 'tries again in half an hour')
-run()
-assert(#whispers == 2 and whispers[2] == 'Daily Reporter: line one', 'second attempt probes again')
-run(); run()
-assert(#whispers == 4 and whispers[3] == 'Daily Reporter: line two' and whispers[4] == 'Daily Reporter: line three', 'online: the rest follow')
-run()
-assert(T.db.market.whisperQueue == false, 'finished: queue cleared')
-M:OnSystemMessage("No player named 'Daily Reporter' is currently playing."); assert(M.probeFailed ~= true or true)
--- a stale queue is dropped
-T.db.market.whisperQueue = { to = 'Daily Reporter', lines = { 'x' }, at = time() - 2 * 86400 }
-local before = #whispers
-M:PumpWhisper()
-assert(T.db.market.whisperQueue == false and #whispers == before, 'a day later it gives up without sending')
-SendChatMessage = nil
-
--- A mail queued by an older build is dropped, never offered at a mailbox.
-T.db.market.mailQueue = { to = 'Daily Reporter', parts = { 'old report' }, total = 1, at = time() }
-confirmed = nil; M:OfferQueuedMail()
-assert(confirmed == nil and T.db.market.mailQueue == false, 'an old queue (no version) is dropped without a prompt')
-T.db.market.mailQueue = { to = 'x', parts = { 'p' }, total = 1, at = time() }
-M:ResumeWhisper()
-assert(T.db.market.mailQueue == false, 'dropped at login too')
-assert(M:QueueReportMail('Friend', 'a report'))
-confirmed = nil; M:OfferQueuedMail()
-assert(confirmed, 'a queue made by this build is still offered')
-T.db.market.mailQueue = false

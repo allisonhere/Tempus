@@ -23,8 +23,8 @@ end})
 
 T:RegisterPage("convenience", {key = "market", label = "Gear Report", order = 4.1, build = function(p)
     local cfg = function() return T.db.market end
-    p:Section("Gear Report", "Help improve Gear Advisor by sending the author a short report from your character: your class and level, your talent points and tree, and the stat names on your gear. A notice explains what the report holds. If you continue, Tempus sends it in the background, as a few whispers to the character for your faction as soon as that character is online. It checks every 30 minutes while you are logged in.")
-    p:Add(T.UI.W.Button("Share my gear data", function() T:StartGearReport() end, "Shows what the report contains. If you continue, it is sent in the background, as whispers, once the receiving character is online.", 200))
+    p:Section("Gear Report", "Help improve Gear Advisor by sending the author a short report from your character: your class and level, your talent points and tree, and the stat names on your gear. A notice explains what the report holds. If you continue, a window shows the report as text: copy it and paste it into a new issue on the Tempus GitHub page, using the link in the window. Nothing is sent from the game.")
+    p:Add(T.UI.W.Button("Share my gear data", function() T:StartGearReport() end, "Shows what the report contains. If you continue, it opens as text to copy and paste on the Tempus GitHub page.", 200))
     p:Section("Auction values", "Shows the lowest buyout from Tempus's own auction house scan on item tooltips, including stack estimates in Tempus bags. Prices are shared by all your characters on the realm. Listing prices are estimates, not completed sales.")
     p:Check(cfg, "tooltips", "Show auction estimates on item tooltips")
     p:Slider(cfg, "staleDays", "Mark prices stale after", 1, 14, 1, function(v) return v .. " days" end)

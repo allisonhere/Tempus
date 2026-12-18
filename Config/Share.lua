@@ -64,32 +64,23 @@ local function Create()
     win.name = StyledEditBox(win, 200, 26)
     win.name:SetPoint("LEFT", win.nameLabel, "RIGHT", 10, 0)
 
-    win.whisper = FlatButton(win, "Send now", 100, 26, function() win:DoWhisper() end)
-    win.whisper:SetPoint("BOTTOMRIGHT", -126, 16)
-    win.whisper:Hide()
-    function win:DoWhisper()
-        local target = (win.name:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if target == "" then win.status:SetText("Type the name to send it to.") return end
-        if T.db.market then T.db.market.reportTo = (target ~= (T.Market.DefaultReportTo and T.Market.DefaultReportTo())) and target or "" end
-        if T.Market and T.Market.QueueWhisper and T.Market:QueueWhisper(target, win.edit:GetText()) then
-            win.status:SetText(("Sending to %s. If they are offline, Tempus waits and tries again every 2 minutes."):format(target))
-        else
-            win.status:SetText("Nothing to send.")
-        end
-    end
-
-    win.mail = FlatButton(win, "Mail it later", 100, 26, function() win:DoMail() end)
-    win.mail:SetPoint("BOTTOMRIGHT", -236, 16)
-    win.mail:Hide()
-    function win:DoMail()
-        local target = (win.name:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if target == "" then win.status:SetText("Type the name to mail it to.") return end
-        local text = T.Market and T.Market.CompactReport and T.Market.CompactReport(T.Market.BuildFrom(win.edit:GetText())) or win.edit:GetText()
-        if T.Market and T.Market.QueueReportMail and T.Market:QueueReportMail(target, text) then
-            T.db.market.reportTo = (target ~= (T.Market.DefaultReportTo and T.Market.DefaultReportTo())) and target or ""
-            win.status:SetText("Queued. Tempus will ask the next time you open a mailbox.")
-        end
-    end
+    -- The gear data report is carried out of the game by hand: one button selects the report, the other the
+    -- link to paste it at, so Ctrl+C copies whichever was clicked last.
+    win.pickLink = FlatButton(win, "Select link", 100, 26, function()
+        win.name:SetText(T.GEAR_REPORT_URL)
+        win.name:SetFocus()
+        win.name:HighlightText()
+        win.status:SetText("Link selected. Press Ctrl+C, then paste it into your browser's address bar.")
+    end)
+    win.pickLink:SetPoint("BOTTOMRIGHT", -126, 16)
+    win.pickLink:Hide()
+    win.pickReport = FlatButton(win, "Select report", 100, 26, function()
+        win.edit:SetFocus()
+        win.edit:HighlightText()
+        win.status:SetText("Report selected. Press Ctrl+C, then paste it into the new issue.")
+    end)
+    win.pickReport:SetPoint("BOTTOMRIGHT", -236, 16)
+    win.pickReport:Hide()
 
     win.action = FlatButton(win, "Import", 100, 26, function() win:DoImport() end)
     win.action:SetPoint("BOTTOMRIGHT", -126, 16)
@@ -108,9 +99,11 @@ local function Create()
     end
 end
 
--- The report window has three buttons on the bottom row, so its name box moves up onto its own row.
+-- The report window has three buttons on the bottom row and a link too long for the name box beside them,
+-- so the box moves up onto its own row and grows.
 local function Layout(report)
     win:SetHeight(report and 424 or 380)
+    win.name:SetWidth(report and 440 or 200)
     win.box:ClearAllPoints()
     win.box:SetPoint("TOPLEFT", 16, -78)
     win.box:SetPoint("BOTTOMRIGHT", -16, report and 134 or 90)
@@ -127,7 +120,7 @@ function T:ShowText(title, hint, text)
     Layout(false)
     win.mode = "text"
     win.status:SetText("")
-    win.whisper:Hide(); win.mail:Hide(); win.action:Hide(); win.nameLabel:Hide(); win.name:Hide()
+    win.pickLink:Hide(); win.pickReport:Hide(); win.action:Hide(); win.nameLabel:Hide(); win.name:Hide()
     win.title:SetText(title or "")
     win.hint:SetText(hint or "")
     win.edit:SetText(text or "")
@@ -141,15 +134,15 @@ function T:ShowShare(mode)
     Layout(mode == "gearreport")
     win.mode = mode
     win.status:SetText("")
-    win.whisper:Hide(); win.mail:Hide()
+    win.pickLink:Hide(); win.pickReport:Hide()
     if mode == "gearreport" then
         win.title:SetText("Gear data report")
-        win.hint:SetText("Type your build on the second line, then copy this text (Ctrl+C), send it by whisper (it waits if they are offline), or queue it as mail that Tempus offers to send when you next open a mailbox (a short version, two or three mails). It holds your class, level, talent points and the stat names on your gear.")
+        win.hint:SetText("Type your build on the second line. Then copy the report (Ctrl+C) and paste it into a new issue on the Tempus GitHub page, at the link below. It holds your class, level, talents and gear stats, and no character, realm or account name.")
         win.edit:SetText(T.Market and T.Market.Report and T.Market.Report() or "")
-        win.nameLabel:SetText("Whisper to"); win.nameLabel:Show()
-        local saved = T.db.market and T.Market and T.Market.FixReportTo and T.Market.FixReportTo(T.db.market.reportTo) or (T.db.market and T.db.market.reportTo)
-        win.name:SetText((saved and saved ~= "" and saved) or (T.Market and T.Market.DefaultReportTo and T.Market.DefaultReportTo()) or ""); win.name:Show()
-        win.action:Hide(); win.whisper:Show(); win.mail:Show()
+        win.nameLabel:SetText("Paste it at"); win.nameLabel:Show()
+        win.name:SetText(T.GEAR_REPORT_URL); win.name:Show()
+        win.action:Hide(); win.pickLink:Show(); win.pickReport:Show()
+        win.status:SetText("The report is selected: press Ctrl+C to copy it.")
         win:Show()
         win.edit:SetFocus()
         win.edit:HighlightText()

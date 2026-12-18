@@ -9,9 +9,9 @@ GA.Budget = B
 B.PER_GROUP = 8          -- candidates considered per slot group (best score first)
 B.BEAM = 300             -- partial plans kept after each group
 B.CAPACITY = { finger = 2, trinket = 2 }   -- everything else takes one item
--- A two-hander cannot go with a second weapon, a shield or a held item, and the reverse.
-B.TWO_HAND = "twohand"
-B.HANDS = { weapon = true, mainhand = true, offhand = true, shield = true, held = true }
+-- Groups that fill the off hand. A two-hander fills both hands, a main-hand weapon the main hand, and a
+-- one-hander (group "weapon") either.
+B.OFF_HAND = { offhand = true, shield = true, held = true }
 
 local function Num(v) return type(v) == "number" and v == v end
 
@@ -21,10 +21,31 @@ local function Better(a, b)
     return a.key < b.key
 end
 
+-- The hands in use once a plan also holds an item of `group`: main, off, either (a one-hander, which goes
+-- wherever there is room). First result false when two hands cannot hold it all. A one-hander goes in the
+-- main hand, or in the off hand when the character can dual wield.
+local function Hands(st, group, dual)
+    local main, off, either = st.main, st.off, st.either
+    if group == "twohand" then
+        return not (main or off or either), true, true, false
+    elseif group == "mainhand" then
+        if main then return false end
+        main = true
+    elseif B.OFF_HAND[group] then
+        if off then return false end
+        off = true
+    elseif group == "weapon" then
+        if either then return false end
+        either = true
+    end
+    if either and main and (off or not dual) then return false end
+    return true, main, off, either
+end
+
 -- cands: { { id, group, price (copper), worth } ... }; groups: the group keys in the order to decide
--- them. Entries with no positive worth or a bad price are ignored. Returns { picks, cost, worth }
--- where picks lists the chosen candidates in group order.
-function B.Plan(cands, budget, groups)
+-- them; dual: the character can dual wield (default no). Entries with no positive worth or a bad price are
+-- ignored. Returns { picks, cost, worth } where picks lists the chosen candidates in group order.
+function B.Plan(cands, budget, groups, dual)
     if not Num(budget) or budget <= 0 then return { picks = {}, cost = 0, worth = 0 } end
     local by = {}
     for _, c in ipairs(cands) do
@@ -41,7 +62,7 @@ function B.Plan(cands, budget, groups)
         end)
         while #list > B.PER_GROUP do table.remove(list) end
     end
-    local states = { { picks = {}, cost = 0, worth = 0, key = "", twoHand = false, hands = false, ids = {} } }
+    local states = { { picks = {}, cost = 0, worth = 0, key = "", main = false, off = false, either = false, ids = {} } }
     for _, group in ipairs(groups) do
         local list = by[group]
         if list then
@@ -60,16 +81,15 @@ function B.Plan(cands, budget, groups)
                     for i = start, #list do
                         local c = list[i]
                         local cost = from.cost + c.price
-                        local blocked = (group == B.TWO_HAND and from.hands) or (B.HANDS[group] and from.twoHand)
-                        if cost <= budget and not blocked and not from.ids[c.id] then
+                        local fits, main, off, either = Hands(from, group, dual)
+                        if cost <= budget and fits and not from.ids[c.id] then
                             local ids = setmetatable({ [c.id] = true }, { __index = from.ids })
                             local picks = {}
                             for k, v in ipairs(from.picks) do picks[k] = v end
                             picks[#picks + 1] = c
                             local st = { picks = picks, cost = cost, worth = from.worth + c.worth,
                                 key = from.key .. "|" .. tostring(c.id), ids = ids,
-                                twoHand = from.twoHand or group == B.TWO_HAND,
-                                hands = from.hands or B.HANDS[group] == true }
+                                main = main, off = off, either = either }
                             push(st)
                             if count + 1 < cap then extend(st, i + 1, count + 1) end
                         end

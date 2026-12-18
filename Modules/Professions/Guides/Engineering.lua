@@ -117,7 +117,7 @@ T.Professions.Guides.Add("Engineering", {
           make = { { spell = 3918, name = "Rough Blasting Powder", count = 56, mats = { { id = 2835, count = 56, name = "Rough Stone" } } } },
           note = "Buy a Blacksmith Hammer first. Near the Dun Morogh and Zephras Isle trainers nobody sells it; these two vendors do. Keep all the powder for the bombs.",
           npcs = {
-              { name = "Thrawn Boltar", zone = "Dun Morogh", map = 1426, x = 45.3, y = 51.5, note = "In Kharanos; sells the Blacksmith Hammer." },
+              { name = "Thrawn Boltar", zone = "Dun Morogh", map = 1426, x = 45.3, y = 51.5, faction = "Alliance", note = "In Kharanos; sells the Blacksmith Hammer." },
               { name = "Aedi Thriceforged", zone = "Zephras Isle", map = 2521, x = 44.9, y = 44.2, note = "In Shen'dar Village; sells the Blacksmith Hammer." },
           } },
         { from = 35, to = 55,
@@ -244,7 +244,7 @@ T.Professions.Guides.Add("Engineering", {
                   { id = 14047, count = 30, name = "Runecloth" },
               } },
           },
-          note = "On a PvP ruleset you can do this instead of 20 widgets. The same two vendors sell both schematics.",
+          note = "On a PvP ruleset you can do this instead of 20 widgets. The same two vendors sell both schematics. The materials list does not count this path: it takes 30 Dense Blasting Powder (60 Dense Stone) and 20 Runecloth more.",
           npcs = {
               { name = "Sovik", zone = "Orgrimmar", map = 1454, x = 75.6, y = 25.2, faction = "Horde" },
               { name = "Gearcutter Cogspinner", zone = "Ironforge", map = 1455, x = 67.6, y = 43, faction = "Alliance" },

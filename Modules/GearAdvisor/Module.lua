@@ -30,6 +30,24 @@ function JM.Describe(link, result)
     return out
 end
 
+-- The item links in a line of chat. A link is wrapped in a color code that differs between clients
+-- (|cffa335ee or |cnIQ4:), so the bare link is matched and the wrapping kept when it is there.
+local function Links(text)
+    local links, from = {}, 1
+    while true do
+        local s, e = text:find("|Hitem:.-|h%[.-%]|h", from)
+        if not s then return links end
+        local before = text:sub(from, s - 1)
+        local color = before:match("|c%x%x%x%x%x%x%x%x$") or before:match("|cn[^|:]+:$")
+        if color and text:sub(e + 1, e + 2) == "|r" then
+            links[#links + 1] = color .. text:sub(s, e) .. "|r"
+        else
+            links[#links + 1] = text:sub(s, e)
+        end
+        from = e + 1
+    end
+end
+
 -- /tempus judge <item link>            score it for you
 -- /tempus judge raid|party|guild|instance <item link>   ask the group (needs Sharpie's Gear Judge or Tempus)
 function JM.Command(rest)
@@ -38,8 +56,7 @@ function JM.Command(rest)
     local first, remainder = rest:match("^%s*(%a+)%s*(.-)%s*$")
     local channel = first and words[first:lower()]
     local text = channel and remainder or rest
-    local links = {}
-    for link in text:gmatch("|c%x+|Hitem:.-|h%[.-%]|h|r") do links[#links + 1] = link end
+    local links = Links(text)
     if #links == 0 then
         T:Print("usage: |cff%s/tempus judge|r [party|raid|guild|instance] <shift-click an item>", T.accentHex)
         return

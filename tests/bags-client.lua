@@ -213,4 +213,70 @@ do
     assert(not ours, "CloseAllBags closes our window")
 end
 
+-- A vendor, the bank, the mailbox and the auction house open the bags with OpenAllBags(frame) and close
+-- them with CloseAllBags(frame). Bags the player had open before must survive that close, as in the stock
+-- UI; bags the visit opened close with it. The stock functions below follow Blizzard's ContainerFrame.lua.
+do
+    local env = { NUM_CONTAINER_FRAMES = 1, NUM_BAG_SLOTS = 4, UIParent = {} }
+    local stock = { id = 0, shown = false }
+    function stock:SetID(v) self.id = v end
+    function stock:GetID() return self.id end
+    function stock:SetParent() end
+    function stock:Show() self.shown = true end
+    function stock:Hide() self.shown = false end
+    function stock:IsShown() return self.shown end
+    env.ContainerFrameCombinedBags = stock
+    function env.CreateFrame() return { Hide = function() end } end
+    function env.hooksecurefunc(target, name, fn)
+        if type(target) == "string" then target, name, fn = env, target, name end
+        local original = target[name]
+        target[name] = function(...) local r = original(...); fn(...); return r end
+    end
+    local opener
+    function env.OpenBackpack() stock:Show() end
+    function env.CloseBackpack() local was = stock.shown; stock:Hide(); return was end
+    function env.OpenAllBags(frame)
+        if stock:IsShown() then return end
+        if frame and not opener then opener = frame end
+        env.OpenBackpack()
+    end
+    function env.CloseAllBags(frame)
+        if frame and frame ~= opener then return false end
+        opener = nil
+        return env.CloseBackpack()
+    end
+    function env.ToggleAllBags() if stock:IsShown() then env.CloseAllBags() else env.OpenBackpack() end end
+    local queue = {}
+    env.C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    local function Flush() local run = queue; queue = {}; for _, fn in ipairs(run) do fn() end end
+
+    local ours, client = false, Client.New(env)
+    assert(client:Claim(function(shown) ours = shown end, function() return ours end))
+    local merchant, bank = { name = "MerchantFrame" }, { name = "BankFrame" }
+
+    -- The player opens the bags, then visits a vendor and leaves.
+    env.ToggleAllBags(); Flush()
+    assert(ours, "the bag key opens our window")
+    env.OpenAllBags(merchant); Flush()
+    assert(ours)
+    env.CloseAllBags(merchant); Flush()
+    assert(ours, "bags the player opened stay open when the vendor closes")
+    -- Same at the bank.
+    env.OpenAllBags(bank); Flush()
+    env.CloseAllBags(bank); Flush()
+    assert(ours, "and when the bank closes")
+    -- Escape (CloseAllBags with no frame) still closes them, also when a vendor window closes right after.
+    env.OpenAllBags(merchant); Flush()
+    env.CloseAllBags(); env.CloseAllBags(merchant); Flush()
+    assert(not ours, "Escape at the vendor closes the bags")
+
+    -- Bags closed: the vendor opens them, and takes them along when it closes.
+    env.OpenAllBags(merchant); Flush()
+    assert(ours, "the vendor opens our window")
+    env.CloseAllBags(bank); Flush()
+    assert(ours, "a frame that did not open the bags does not close them")
+    env.CloseAllBags(merchant); Flush()
+    assert(not ours, "bags the vendor opened close with it")
+end
+
 print("PASS: bag APIs normalize storage and isolate conflicting bag addons")

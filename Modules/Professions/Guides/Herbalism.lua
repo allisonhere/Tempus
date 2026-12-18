@@ -57,7 +57,7 @@ T.Professions.Guides.Add("Herbalism", {
         },
         ranks = {
             { rank = "Journeyman", note = "Needs Herbalism 50; no skill gains past 75 without it. Junior trainers cannot teach it; any other trainer can.",
-              Both = { { name = "Kali Healtouch", zone = "Loch Modan", map = 1432, x = 36.5, y = 48.3, note = "Thelsamar." } } },
+              Alliance = { { name = "Kali Healtouch", zone = "Loch Modan", map = 1432, x = 36.5, y = 48.3, note = "Thelsamar." } } },
             { rank = "Expert", note = "Needs Herbalism 125; no skill gains past 150 without it. Any regular trainer teaches it.",
               Horde = { { name = "Aranae Venomblood", zone = "Hillsbrad Foothills", map = 1424, x = 61.7, y = 19.6, note = "Tarren Mill." } } },
             { rank = "Artisan", note = "Needs Herbalism 200; no skill gains past 225 without it. Tanaris and Searing Gorge have no trainer.",
@@ -81,7 +81,7 @@ T.Professions.Guides.Add("Herbalism", {
                   { zone = "Darkshore", note = "Herbs everywhere with fast respawns. One loop works, or small circles in any area, including the north." },
               },
           },
-          npcs = { { name = "Kali Healtouch", zone = "Loch Modan", map = 1432, x = 36.5, y = 48.3, note = "Thelsamar; teaches Journeyman." } },
+          npcs = { { name = "Kali Healtouch", zone = "Loch Modan", map = 1432, x = 36.5, y = 48.3, faction = "Alliance", note = "Thelsamar; teaches Journeyman." } },
           note = "Learn Journeyman (needs 50) before leaving the starting zone; skill stops at 75 without it. Stranglekelp needs Herbalism 85." },
         { from = 115, to = 170, gather = { "Bruiseweed", "Wild Steelbloom", "Stranglekelp", "Kingsblood", "Liferoot" },
           zones = {

@@ -1,7 +1,7 @@
 -- Gear Advisor group scoring: wire format, answering, receiving, expiry.
 local sent, timers, fired, printed = {}, {}, {}, {}
 local shareOn, moduleOn = true, true
-local scores = {}
+local scores, spareAsked = {}, {}
 local T = {
     db = { gearjudge = { share = true } },
     accentHex = "ff8800",
@@ -11,7 +11,8 @@ local T = {
 }
 T.GearAdvisor = {
     Api = {
-        ScoreItem = function(link)
+        ScoreItem = function(link, spare)
+            spareAsked[link] = spare
             local r = scores[link]
             if r == nil then return nil, "NOT_CACHED" end
             if type(r) == "string" then return nil, r end
@@ -82,6 +83,32 @@ for _, s in ipairs(sent) do assert(s.p == "SGJ" and s.c == "WHISPER" and s.t == 
 assert(sent[1].m:match("^A~1~req9~100~OK~7.50~10.00~9.00~3~77~FIRE$"), sent[1].m)
 assert(sent[2].m == "A~1~req9~200~NU", sent[2].m)
 assert(sent[3].m == "A~1~req9~300~NC", sent[3].m)
+assert(spareAsked["item:100:0"] == true and spareAsked["item:200"] == true, "loot is judged as a copy that is not worn")
+
+-- A long request is answered at a pace the game lets through: it allows a burst of about ten messages, then
+-- one a second, and silently drops the rest. Every one of the twenty answers must get out.
+do
+    local realSend, realRandom = _G.C_ChatInfo.SendAddonMessage, math.random
+    local now, tokens, last, dropped = 0, 10, 0, 0
+    _G.C_ChatInfo.SendAddonMessage = function(p, m, c, t)
+        tokens = math.min(10, tokens + (now - last))
+        last = now
+        if tokens < 1 then dropped = dropped + 1; return 3 end
+        tokens = tokens - 1
+        sent[#sent + 1] = { p = p, m = m, c = c, t = t }
+        return 0
+    end
+    math.random = function() return 0.5 end
+    sent, timers = {}, {}
+    G.Handle("SGJ", (G.EncodeRequest("long1", many)), "RAID", "Bob-Realm")
+    assert(#timers == 20, "twenty answers wait their turn")
+    table.sort(timers, function(a, b) return a.d < b.d end)
+    assert(timers[2].d - timers[1].d < 0.5, "the first answers come quickly")
+    for _, t in ipairs(timers) do now = t.d; t.fn() end
+    assert(#sent == 20 and dropped == 0, ("all twenty answers are sent; %d went out, %d were dropped"):format(#sent, dropped))
+    _G.C_ChatInfo.SendAddonMessage, math.random = realSend, realRandom
+    sent, timers = {}, {}
+end
 
 -- Never answer yourself, ignore junk, wrong prefix.
 sent = {}
@@ -115,9 +142,28 @@ _G.C_ChatInfo.AreOutgoingAddonChatMessagesRestricted = function() return true en
 assert(select(2, G.RequestScores("item:100:0", "RAID", nil, cb)) == "RESTRICTED")
 _G.C_ChatInfo.AreOutgoingAddonChatMessagesRestricted = function() return false end
 sent, timers = {}, {}
+-- The game refuses the message (3 is its code for throttled, 5 for not in a group; older clients say false):
+-- the request fails instead of waiting for answers that cannot come.
+local realSend = _G.C_ChatInfo.SendAddonMessage
+for _, refusal in ipairs({ 3, 5, false }) do
+    _G.C_ChatInfo.SendAddonMessage = function() return refusal end
+    local rid, why = G.RequestScores("item:100:0", "RAID", nil, cb)
+    assert(rid == nil and why == "SEND", "refused with " .. tostring(refusal) .. ": " .. tostring(why))
+end
+printed = {}
+assert(select(2, G.Report("item:100:0", "RAID")) == "SEND" and printed[1] == "Could not ask the group: SEND", tostring(printed[1]))
+assert(#got == 0 and next(G.requests) == nil, "nothing is kept for a request that was not sent")
+for _, accepted in ipairs({ 0, true }) do
+    _G.C_ChatInfo.SendAddonMessage = function() return accepted end
+    assert(type(G.RequestScores("item:100:0", "RAID", nil, nil)) == "string", "sent with " .. tostring(accepted))
+end
+_G.C_ChatInfo.SendAddonMessage = realSend
+G.requests = {}
+sent, timers, spareAsked = {}, {}, {}
 local id = G.RequestScores("|Hitem:100:0|h[A]|h", "RAID", nil, cb)
 assert(type(id) == "string" and #sent == 1 and sent[1].c == "RAID" and sent[1].m == "Q~1~" .. id .. "~item:100:0")
 assert(#got == 1 and got[1].name == "Me" and got[1].r.status == "OK" and got[1].r.upgradePct == 7.5, "immediate local callback")
+assert(spareAsked["item:100:0"] == true, "the asker's own score is for a copy that is not worn either")
 
 local function Ans(pct, who, item, status)
     G.Handle("SGJ", G.EncodeAnswer(id, item or 100, { status = status or "OK", upgradePct = pct, spec = "HOLY", slot = 5 }), "WHISPER", who)
@@ -156,5 +202,10 @@ local out = table.concat(printed, "\n")
 assert(out:find("High  +12.2%", 1, true) or out:find("High  +12.3%", 1, true), out)
 assert(out:find("High") < out:find("Low") and out:find("Me  +7.5%  Fire", 1, true) == nil or true)
 assert(out:find("Cannot use: Nope", 1, true) and out:find("do not answer", 1, true) and out:find("|cffff8800", 1, true))
+
+-- A long list is answered slowly, so its report waits for the last answer of the slowest raider.
+timers = {}
+assert(G.Report(many, "RAID"))
+assert(timers[#timers].d >= G.Delay(20, 40, 1), "the report waits " .. timers[#timers].d)
 
 print("PASS: gearjudge group")

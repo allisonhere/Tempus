@@ -22,7 +22,7 @@ function C.Of(a)
         label = "Low"
         reasons[#reasons + 1] = ("%d stat%s not scored"):format(a.unscored, a.unscored == 1 and "" or "s")
     end
-    if type(a.age) == "number" and type(a.staleDays) == "number" and a.age > a.staleDays then
+    if type(a.age) == "number" and type(a.staleDays) == "number" and a.age >= a.staleDays then
         label = "Low"
         reasons[#reasons + 1] = ("price is %d days old"):format(a.age)
     end

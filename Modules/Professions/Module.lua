@@ -68,7 +68,7 @@ function PM.CheckTrainers()
     for name, now in pairs(Scan.Skills()) do
         local key = name .. ":" .. tostring(now.max)
         if not Scan.reminded[key] then
-            local note = Planner.TrainerNote(now.skill, now.max)
+            local note = Planner.TrainerNote(now.skill, now.max, name)
             if note then
                 Scan.reminded[key] = true
                 T:Print("%s: %s", name, note)

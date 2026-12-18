@@ -16,6 +16,7 @@ G.MAX_ITEMS = 20
 G.MAX_BYTES = 255
 G.EXPIRE = 60
 G.REPORT_WAIT = 4
+G.QUICK = 5         -- answers sent close together; the rest of a long reply goes one a second
 
 local CODE_TO_STATUS = { OK = "OK", NC = "NOT_CACHED", NU = "NOT_USABLE", NE = "NOT_EQUIPPABLE", NR = "NOT_READY", ER = "ERROR" }
 local STATUS_TO_CODE = {}
@@ -144,14 +145,17 @@ end
 
 -- Pacing ---------------------------------------------------------------------------------------------
 
--- Seconds to wait before sending answer number `index`: a small step per answer plus random jitter (rand in
--- 0..1) that widens with the group so a full raid does not flood the channel together.
+-- Seconds to wait before sending answer number `index`. The game lets an addon send about ten messages at
+-- once and then one a second, and drops the rest without a word: so the first few answers go close together
+-- and the others a second apart. The jitter (rand in 0..1, one draw for a whole reply) widens with the group
+-- so a full raid does not flood the channel together.
 function G.Delay(index, groupSize, rand)
     index = Num(index) and index or 1
     groupSize = Num(groupSize) and groupSize or 1
     rand = Num(rand) and math.max(0, math.min(1, rand)) or 0
     local factor = math.max(0.25, math.min(2, groupSize / 20))
-    return 0.15 * (index - 1) + 1.5 * rand * factor
+    local quick = math.min(index, G.QUICK) - 1
+    return 0.15 * quick + (index - 1 - quick) + 1.5 * rand * factor
 end
 
 local function GroupSize()
@@ -161,10 +165,13 @@ end
 
 -- Sending --------------------------------------------------------------------------------------------
 
+-- true when the game took the message. It answers with a result code (0 is sent; throttled, not in a group
+-- and the like are other numbers); older clients answer true or false, the oldest nothing at all.
 local function Send(msg, channel, target)
     local fn = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
     if type(fn) ~= "function" then return false end
-    return pcall(fn, G.PREFIX, msg, channel, target)
+    local ok, result = pcall(fn, G.PREFIX, msg, channel, target)
+    return ok and (result == nil or result == true or result == 0)
 end
 
 local function Restricted()
@@ -244,7 +251,7 @@ function G.RequestScores(itemOrList, channel, target, callback)
 
     local me = PlayerName()
     for _, s in ipairs(sent) do
-        local result, reason = GA.Api.ScoreItem(s)
+        local result, reason = GA.Api.ScoreItem(s, true)    -- what the group asks about is nobody's worn copy
         if not result then result = { status = reason or "ERROR", itemID = ItemID(s) } end
         if callback then pcall(callback, me, result) end
     end
@@ -258,16 +265,16 @@ local function Enabled()
     return true
 end
 
-local function Answer(id, sender, itemString, index, size)
+local function Answer(id, sender, itemString, index, size, rand)
     local itemID = ItemID(itemString)
-    local result, reason = GA.Api.ScoreItem(itemString)
+    local result, reason = GA.Api.ScoreItem(itemString, true)
     local reply
     if result and result.status == "OK" then
         reply = G.EncodeAnswer(id, itemID, result)
     else
         reply = G.EncodeAnswer(id, itemID, { status = reason or (result and result.status) or "ERROR" })
     end
-    local delay = G.Delay(index, size, math.random())
+    local delay = G.Delay(index, size, rand)
     local function Go()
         if not Restricted() then Send(reply, "WHISPER", sender) end
     end
@@ -282,8 +289,8 @@ function G.Handle(prefix, message, channel, sender)
         if Short(sender) == Short(PlayerName()) then return end
         if not Enabled() or _G.SharpiesGearJudgeAPI then return end
         if not GA.Api then return end
-        local size = GroupSize()
-        for i, s in ipairs(m.items) do Answer(m.id, sender, s, i, size) end
+        local size, rand = GroupSize(), math.random()
+        for i, s in ipairs(m.items) do Answer(m.id, sender, s, i, size, rand) end
     else
         local req = G.requests[m.id]
         if not req or not req.items[m.itemID] then return end
@@ -354,7 +361,9 @@ function G.Report(itemOrList, channel, target)
     end
     local sent = G.requests[id] and G.requests[id].order or {}
     local function Finish() PrintReport(sent, answers) end
-    if C_Timer and C_Timer.After then C_Timer.After(G.REPORT_WAIT, Finish) else Finish() end
+    -- A long list is answered one item a second (see Delay): wait for the last of them.
+    local wait = G.REPORT_WAIT + G.Delay(#sent, 1, 0)
+    if C_Timer and C_Timer.After then C_Timer.After(wait, Finish) else Finish() end
     return id
 end
 

@@ -432,6 +432,25 @@ mining = nil
 Win.Select("Engineering")
 f.copyButton:Click()
 assert(shown and shown.title == "Engineering leveling plan")
+-- A saved level the skill has passed: the window plans to the cap, and so does the copy.
+do
+    local was = profs[1][3]
+    T.db.professions.target = 70
+    profs[1][3] = 72
+    Win.Refresh()
+    assert(f.toValue.text == "75", "the window falls back to the cap")
+    f.copyButton:Click()
+    assert(shown.text:find("72 to 75", 1, true) and not shown.text:find("72 to 72", 1, true), "the copy plans what the window shows: " .. shown.text)
+    -- The level was picked for Engineering: another profession starts from its own cap.
+    T.db.professions.target = 73
+    profs[1][3] = 62
+    Win.Select("Mining")
+    assert(T.db.professions.target == 0 and f.toValue.text ~= "73", "the level does not follow to another profession")
+    Win.Select("Mining")
+    T.db.professions.target = 0
+    profs[1][3] = was
+    Win.Select("Engineering")
+end
 
 -- Changes while open redraw once; closed, nothing is queued.
 timers = {}
@@ -489,7 +508,37 @@ for name, file in pairs(shipped) do
             assert(at[1] > 1 or Find("you are here"), name .. " has a step for a skill of 1")
         end
     end
+    -- A step that starts in one rank and ends in the next (70 to 115) still shows once the first rank is done.
+    UnitFactionGroup = function() return "Horde" end
+    local guide = T.Professions.Guides.For(name)
+    for _, cap in ipairs({ 150, 225, 300 }) do
+        for skill = cap - 75, cap - 1 do
+            local inStep
+            for _, step in ipairs(T.Professions.Guides.Mine(guide.steps, "Horde")) do
+                if step.from <= skill and skill < step.to then inStep = true end
+            end
+            if inStep then
+                profs[1][3], profs[1][4] = skill, cap
+                Win.Select(name)
+                assert(Find("you are here"), ("%s at %d of %d shows the step you are on"):format(name, skill, cap))
+            end
+        end
+    end
 end
+
+-- First Aid: Expert is a book and Artisan a quest at 225, so nothing sends you to a trainer for them.
+profs[1][1], profs[1][3], profs[1][4] = "First Aid", 130, 150
+Win.Select("First Aid")
+Has("Ready to learn from its book")
+Has("Learn Expert from its book. It needs 125 skill and raises the cap to 225.")
+Has("Quest at 225 skill")
+Has("Learn Artisan from its quest once you reach 225 skill.")
+Lacks("Learn Artisan at a trainer")
+assert(f.cards[1].tip:find("You can learn Expert from its book now", 1, true), f.cards[1].tip)
+profs[1][3], profs[1][4] = 210, 225
+Win.Select("First Aid")
+assert(not f.cards[1].tip:find("now", 1, true), "Artisan First Aid is not ready at 210: " .. f.cards[1].tip)
+Lacks("Ready to learn")
 
 assert(Win.Coins(12345) == "1|cffffd100g|r 23|cffc7c7cfs|r" and Win.Coins(250) == "2|cffc7c7cfs|r 50|cffeda55fc|r" and Win.Coins(7):find("^7"))
 print("PASS: professions window")

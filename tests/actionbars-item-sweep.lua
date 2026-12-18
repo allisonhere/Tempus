@@ -104,6 +104,29 @@ item = { 96, 3600 }
 AB:GreyButton(b)
 assert(cd.hideNumbers == true)
 
+-- In combat the slot's cooldown cannot be read. Blizzard's button may be drawing a sweep of its own then, so
+-- Tempus leaves its sweep as it is: a running one keeps running...
+local unreadable = { isActive = true }
+local readable = slotCooldown
+slotCooldown = unreadable
+local sets, clears = cd.sets, cd.clears
+AB:GreyButton(b)
+assert(cd.start == 96 and cd.sets == sets and cd.clears == clears and grey == true,
+    "a sweep already running does not vanish when combat starts")
+-- ...it still clears when the item is ready again...
+item = { 0, 0 }
+AB:GreyButton(b)
+assert(cd.start == nil and grey == false, "ready is ready, readable slot or not")
+-- ...and none is started over what the button may be showing; the icon still greys.
+item = { 96, 3600 }
+sets = cd.sets
+AB:GreyButton(b)
+assert(cd.start == nil and cd.sets == sets and grey == true, "no sweep started while the slot cannot be read")
+-- Out of combat the slot says "no cooldown" again and the sweep is drawn.
+slotCooldown = readable
+AB:GreyButton(b)
+assert(cd.start == 96 and cd.sets == sets + 1)
+
 -- The item cannot be asked: nothing is drawn, nothing breaks.
 C_Item.GetItemCooldown = function() error("no such item") end
 AB:GreyButton(b)

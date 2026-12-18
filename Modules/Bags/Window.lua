@@ -57,6 +57,15 @@ function Window.New(owner, storage, title, pointKey)
     frame:SetSize(480, 360)
     S.Backdrop(frame)
     self.frame = frame
+    if storage == "CARRIED" then
+        -- Escape closes the bags like any other window, instead of also opening the game menu (with the
+        -- stock bag frames hidden, the game finds nothing of its own to close).
+        table.insert(UISpecialFrames, "TempusBagsFrame")
+        -- However the window closes, the next time it opens it shows this character again.
+        frame:SetScript("OnHide", function(hidden)
+            if not hidden:IsShown() then owner.viewing = nil end
+        end)
+    end
 
     local header = CreateFrame("Frame", nil, frame)
     header:SetPoint("TOPLEFT", PAD, -7)
@@ -288,7 +297,7 @@ function Window:IsUpgrade(record)
     if not loc or loc == "" then return false end
     local api = T.GearAdvisor and T.GearAdvisor.Api
     if api and record.link and api.IsReady() then
-        local result = api.ScoreItem(record.link)
+        local result = api.ScoreItem(record.link, true)
         if result then return not result.equipped and result.upgradePct >= 0.5 end
     end
     local cache = self.equipped

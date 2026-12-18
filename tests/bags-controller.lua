@@ -138,4 +138,15 @@ do
     assert(rendered == 1, "the queued redraw runs once combat ends")
 end
 
+-- Bags module switched off: it never started, so there is no client. The info bar's Bag Space and Gold
+-- still call Toggle, which must open the game's own bags.
+do
+    local client, stock = B.client, 0
+    B.client = nil
+    function ToggleAllBags() stock = stock + 1 end
+    B:Toggle("CARRIED")
+    assert(stock == 1, "with the module off the game's own bags are toggled")
+    B.client = client
+end
+
 print("PASS: bag ownership is exclusive and character-local")

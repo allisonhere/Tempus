@@ -24,7 +24,8 @@ assert(QR.Best({ { upgradePct = 0 / 0 }, { upgradePct = "5" } }) == nil, "junk p
 -- Fake game ----------------------------------------------------------------------------------------------
 local made = 0
 local function FakeButton()
-    local b = { type = "choice" }
+    local b = { type = "choice", shown = true }
+    function b:IsShown() return self.shown end
     function b:CreateFontString()
         made = made + 1
         local fs = { text = "", shown = false }
@@ -37,14 +38,23 @@ local function FakeButton()
     end
     return b
 end
+-- The game keeps the buttons it has drawn in a list on its rewards frame. Asking it for a button it has not
+-- drawn makes one, which an addon must never cause.
 local buttons = { FakeButton(), FakeButton(), FakeButton() }
-for i, b in ipairs(buttons) do _G["QuestInfoRewardsFrameQuestInfoItem" .. i] = b end
+_G.QuestInfoRewardsFrame = { RewardButtons = buttons }
+local buttonsAsked = 0
+_G.QuestInfo_GetRewardButton = function(frame, i)
+    buttonsAsked = buttonsAsked + 1
+    frame.RewardButtons[i] = frame.RewardButtons[i] or FakeButton()
+    return frame.RewardButtons[i]
+end
 
-local links, scores, calls = {}, {}, 0
+local links, scores, calls, spares = {}, {}, 0, 0
 _G.GetNumQuestChoices = function() return #buttons end
 _G.GetQuestItemLink = function(kind, i) assert(kind == "choice"); return links[i] end
-T.GearAdvisor.Api = { ScoreItem = function(link)
+T.GearAdvisor.Api = { ScoreItem = function(link, spare)
     calls = calls + 1
+    if spare == true then spares = spares + 1 end
     local s = scores[link]
     if s == nil then return nil, "NOT_CACHED" end
     if s == false then return nil, "NOT_USABLE" end
@@ -64,6 +74,7 @@ assert(Text(1) == J.PercentText(1.5), "another upgrade shows its percent, got " 
 assert(Text(2) == "Best " .. J.PercentText(4.2), "the best is called out, got " .. tostring(Text(2)))
 assert(Text(3) == nil and buttons[3].tempusQuestLabel == nil, "a downgrade gets no label")
 assert(buttons[2].tempusQuestLabel.color, "the label is colored")
+assert(calls == 3 and spares == 3, "a reward is judged as a copy that is not worn")
 
 -- Labels are made once per button and reused.
 local before = made
@@ -106,6 +117,15 @@ QR.OnEvent("GET_ITEM_INFO_RECEIVED")
 assert(calls == 0, "no rescoring when nothing is waiting")
 QR.OnEvent("QUEST_FINISHED")
 
+-- A percent worked out while worn gear was still loading is shown, and worked out again when data arrives.
+links, scores = { "a", "b", "c" }, { a = { upgradePct = 50, incomplete = true }, b = { upgradePct = 2 }, c = { upgradePct = -1 } }
+QR.OnEvent("QUEST_COMPLETE")
+assert(Text(1) == "Best " .. J.PercentText(50) and QR.waiting, "the early percent, to be looked at again")
+scores.a = { upgradePct = 1 }
+QR.OnEvent("GET_ITEM_INFO_RECEIVED")
+assert(Text(2) == "Best " .. J.PercentText(2) and Text(1) == J.PercentText(1) and not QR.waiting, "corrected once the gear has loaded")
+QR.OnEvent("QUEST_FINISHED")
+
 -- A reward that never loads: only MAX_RETRIES more looks.
 links, scores = { "a", "b", "never" }, { a = { upgradePct = 1 }, b = { upgradePct = 2 } }
 QR.OnEvent("QUEST_COMPLETE")
@@ -132,15 +152,30 @@ assert(Text(2) == "Best " .. J.PercentText(4.2), "back on")
 QR.OnEvent("QUEST_FINISHED")
 
 -- Buttons ------------------------------------------------------------------------------------------------
--- The game's own lookup wins over the global name, and a button showing a fixed reward is left alone.
+-- Another addon draws the quest page: the game has only its first button, hidden, and none for the other
+-- choices. Nothing is labeled, and the game is not asked to make the missing buttons.
+local made0 = made
+local lone = { FakeButton() }
+lone[1].shown = false
+_G.QuestInfoRewardsFrame.RewardButtons = lone
+QR.OnEvent("QUEST_COMPLETE")
+assert(buttonsAsked == 0 and lone[2] == nil and lone[3] == nil, "no button is made from addon code")
+assert(made == made0 and next(QR.labeled) == nil, "no button of the game's is shown: no label")
+QR.OnEvent("QUEST_FINISHED")
+-- A leftover button from an earlier quest, hidden now, is not labeled either.
+local stale = { FakeButton(), FakeButton(), FakeButton() }
+stale[2].shown = false
+_G.QuestInfoRewardsFrame.RewardButtons = stale
+QR.OnEvent("QUEST_COMPLETE")
+assert(stale[2].tempusQuestLabel == nil and stale[1].tempusQuestLabel.text == J.PercentText(1.5), "only what the game shows")
+QR.OnEvent("QUEST_FINISHED")
+-- A button showing a fixed reward is left alone.
 local modern = { FakeButton(), FakeButton(), FakeButton() }
 modern[1].type = "reward"
-_G.QuestInfoRewardsFrame = {}
-_G.QuestInfo_GetRewardButton = function(frame, i) assert(frame == _G.QuestInfoRewardsFrame); return modern[i] end
+_G.QuestInfoRewardsFrame.RewardButtons = modern
 QR.OnEvent("QUEST_COMPLETE")
-assert(modern[2].tempusQuestLabel and modern[2].tempusQuestLabel.text == "Best " .. J.PercentText(4.2), "game lookup used")
+assert(modern[2].tempusQuestLabel and modern[2].tempusQuestLabel.text == "Best " .. J.PercentText(4.2), "the game's own list is read")
 assert(modern[1].tempusQuestLabel == nil, "a button that is not a choice is not labeled")
-assert(Text(2) == nil, "the old-style buttons are not used when the game has a lookup")
 
 -- A single reward is not a choice.
 QR.OnEvent("QUEST_FINISHED")

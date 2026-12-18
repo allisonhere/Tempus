@@ -151,15 +151,22 @@ function W:FromMapPin()
     self.lastPin = sig
     if not map or not self.db or self.db.mapClick == false then return end
     self.db.target = { map = map, x = x, y = y, label = "Map waypoint" }
+    self.db.mapHintDone = true
     T:Print("Waypoint: Map waypoint (%.1f, %.1f).", x * 100, y * 100)
     self:Update()
 end
 
--- A faint note along the bottom of the world map, so the Ctrl+click is discoverable.
+-- A note on the world map, so the Ctrl+click is discoverable. The map's bottom strip is where coordinate
+-- readouts sit (other map addons put theirs there), so the note sits above it. It goes away a few seconds
+-- after the map opens, and stops for good once a map pin has become the waypoint.
+local HINT_SECONDS, HINT_Y = 6, 56
 function W:UpdateMapHint()
     local map = WorldMapFrame
-    local on = self.db and self.db.mapClick ~= false and map and map.IsShown and map:IsShown()
-    if not on then
+    local open = self.db and self.db.mapClick ~= false and not self.db.mapHintDone and map and map.IsShown and map:IsShown()
+    local now = GetTime()
+    if not open then self.hintSince = nil
+    else self.hintSince = self.hintSince or now end
+    if not open or now - self.hintSince >= HINT_SECONDS then
         if self.hint then self.hint:Hide() end
         return
     end
@@ -170,7 +177,7 @@ function W:UpdateMapHint()
         box.tempus = true
         box:SetFrameStrata("DIALOG")
         box:SetFrameLevel(parent:GetFrameLevel() + 50)
-        box:SetPoint("BOTTOM", parent, "BOTTOM", 0, 10)
+        box:SetPoint("BOTTOM", parent, "BOTTOM", 0, HINT_Y)
         local back = box:CreateTexture(nil, "BACKGROUND")
         back.tempus = true
         back:SetAllPoints(box)

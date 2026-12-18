@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.27.2", sections = {
+        { title = "Fixed", items = {
+            { 0, "|cffffffffWorld map note no longer covers coordinates.|r The \"Ctrl+click the map to set a Tempus waypoint\" note sat on the map's bottom edge, on top of the coordinates other map addons show there. It now sits higher, goes away a few seconds after the map opens, and stops appearing once you have set a waypoint that way." },
+        } },
+    } },
     { version = "2.27.1", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffEmpty quiver and ammo pouch slots sit with the ammo.|r In Grid view, with empty slots shown, the free slots of a quiver or ammo pouch now sit in the bottom block right after your arrows and shot instead of in the middle of the bags." },

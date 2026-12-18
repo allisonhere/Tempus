@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.2
+
+### Fixed
+- **World map note no longer covers coordinates.** The "Ctrl+click the map to set a Tempus waypoint" note sat on the map's bottom edge, on top of the coordinates other map addons show there. It now sits higher, goes away a few seconds after the map opens, and stops appearing once you have set a waypoint that way.
+
 ## 2.27.1
 
 ### Changed

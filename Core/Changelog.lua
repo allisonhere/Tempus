@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.27.1", sections = {
+        { title = "Changed", items = {
+            { 0, "|cffffffffEmpty quiver and ammo pouch slots sit with the ammo.|r In Grid view, with empty slots shown, the free slots of a quiver or ammo pouch now sit in the bottom block right after your arrows and shot instead of in the middle of the bags." },
+        } },
+    } },
     { version = "2.27.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffGear Advisor lists every source of upgrades.|r Next to the auction listings, the window now lists gear your professions can make and gear you already own. Crafted gear shows what the materials cost and, for a recipe you have not learned, where it comes from; recipes your other characters know are listed too. Owned gear is what sits in your bags, in your bank, or unbound on another character. Buttons at the top narrow the list to |cffffffffAll|r, |cffffffffAuction|r, |cffffffffCraft|r or |cffffffffOwned|r. The button on the detail pane fits the source: |cffffffffFind|r searches the auction house, |cffffffffRecipes|r opens the Professions window, |cffffffffEquip|r puts the item on." },

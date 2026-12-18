@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.1
+
+### Changed
+- **Empty quiver and ammo pouch slots sit with the ammo.** In Grid view, with empty slots shown, the free slots of a quiver or ammo pouch now sit in the bottom block right after your arrows and shot instead of in the middle of the bags.
+
 ## 2.27.0
 
 ### Added

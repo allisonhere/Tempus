@@ -125,9 +125,13 @@ local LAST_CUSTOM = { "ammo", "reagent", "gathering", "wtd" }
 local lastRank = {}
 for rank, name in ipairs(LAST_CUSTOM) do lastRank["custom:" .. name] = rank end
 local function CustomRank(key) return lastRank[key:lower()] end
+-- A quiver is bag family 1 and an ammo pouch 2: the two lowest bits of a bag's family.
+local AMMO_BAG = 4
 -- Rank of the item's place in the trailing block (real ammo counts as "ammo" unless you gave it
--- another custom category), or nil.
+-- another custom category), or nil. An empty slot of a quiver or ammo pouch only ever takes ammo, so
+-- it sits right after the ammo instead of leaving holes in the main grid.
 local function TailRank(item, customItems)
+    if item.empty then return (item.bagFamily or 0) % AMMO_BAG > 0 and 1.5 or nil end
     local custom = customItems and item.itemID and customItems[item.itemID]
     if custom and item.category ~= "QUEST" then return CustomRank("custom:" .. custom) end
     if item.category == "AMMO" then return 1 end

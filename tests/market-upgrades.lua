@@ -259,6 +259,83 @@ local before = M.detailEntry
 pr.rows[1].OnEnter(pr.rows[1]); assert(M.detailEntry == before, 'header rows leave the detail alone')
 M:RefreshUpgrades(); assert(M.detailEntry and M.detailEntry.id == 4, 'selection survives a refresh')
 Seed({}); M:RefreshUpgrades(); assert(M.detailEntry == nil, 'cleared when the item leaves the list')
+
+-- clicking an item keeps it selected: the mouse can cross other rows on the way to the Find button
+do
+    Seed({ [4] = 5 * G, [5] = 3 * G }); pr:Hide(); pr:Show()
+    local rows = {}
+    -- The stub returns a function for any unset key, and a refresh unsets them: real frames return nil.
+    local function Mark()
+        for _, r in ipairs(pr.rows) do
+            if rawget(r, 'header') == nil or type(rawget(r, 'header')) == 'function' then rawset(r, 'header', false) end
+            if type(rawget(r, 'entry')) ~= 'table' then rawset(r, 'entry', false) end
+        end
+    end
+    for _, r in ipairs(pr.rows) do
+        rawset(r, 'header', rawget(r, 'header') or false)
+        if type(rawget(r, 'entry')) == 'table' then rows[#rows + 1] = r end
+    end
+    Mark()
+    assert(#rows >= 2, 'two items listed')
+    local first, second = rows[1], rows[2]
+    first.OnEnter(first)
+    assert(M.detailEntry.id == first.entry.id and not M.pinnedKey, 'hover previews while nothing is kept')
+    second.OnEnter(second)
+    assert(M.detailEntry.id == second.entry.id, 'and follows the mouse')
+    first.OnClick(first)
+    assert(M.pinnedKey == first.entry.key and M.detailEntry.id == first.entry.id, 'a click keeps the item')
+    first.OnLeave(first); second.OnEnter(second); second.OnLeave(second)
+    assert(M.detailEntry.id == first.entry.id and first.hl.shown, 'crossing other rows leaves the kept item in the pane')
+    local acted
+    local actOn = M.ActOn
+    M.ActOn = function(_, e) acted = e end
+    pr.detail.find.OnClick()
+    assert(acted and acted.id == first.entry.id, 'the Find button acts on the kept item, not the one under the mouse')
+    M.ActOn = actOn
+    M:RefreshUpgrades()
+    Mark()
+    assert(M.pinnedKey == first.entry.key and M.detailEntry.id == first.entry.id, 'a refresh keeps it')
+    first.OnClick(first)
+    assert(not M.pinnedKey, 'clicking it again lets go')
+    second.OnEnter(second)
+    assert(M.detailEntry.id == second.entry.id, 'hover previews again')
+    second.OnClick(second); assert(M.pinnedKey == second.entry.key)
+    pr:Hide(); assert(not M.pinnedKey, 'closing the window lets go')
+    pr:Show(); Mark(); second.OnEnter(second)
+    first.OnClick(first); Seed({}); M:RefreshUpgrades(); Mark()
+    assert(not M.pinnedKey and M.detailEntry == nil, 'an item that leaves the list is no longer kept')
+    Seed({ [4] = 5 * G })
+end
+
+-- beside the auction house the window sits one layer below it, so the auction house and its buy
+-- confirmation cover it; alone it stays above everything
+do
+    local hooks, ah = {}, Frame()
+    ah.GetFrameStrata = function() return 'MEDIUM' end
+    ah.HookScript = function(_, name, fn) hooks[name] = fn end
+    pr.SetFrameStrata = function(self, s) self.strata = s end
+    pr.SetToplevel = function(self, on) self.toplevel = on end
+    M.hookedAH = nil
+    AuctionHouseFrame = nil
+    M:ApplyPanelStrata()
+    assert(pr.strata == 'FULLSCREEN' and pr.toplevel, 'above everything without the auction house')
+    AuctionHouseFrame = ah; ah.shown = true
+    M:HookAuctionHouse(); M:HookAuctionHouse()
+    M:ApplyPanelStrata()
+    assert(pr.strata == 'LOW' and pr.toplevel == false, 'one layer under the auction house')
+    ah.shown = false; hooks.OnHide(ah)
+    assert(pr.strata == 'FULLSCREEN' and pr.toplevel, 'back on top when the auction house closes')
+    ah.shown = true; hooks.OnShow(ah)
+    assert(pr.strata == 'LOW', 'and under it again when it opens')
+    ah.GetFrameStrata = function() return 'HIGH' end
+    M:ApplyPanelStrata(); assert(pr.strata == 'MEDIUM', 'follows the auction house layer')
+    pr:Hide(); ah.shown = false; pr:Show()
+    assert(pr.strata == 'FULLSCREEN', 'opening it with the auction house closed')
+    ah.shown = true; pr:Hide(); pr:Show()
+    assert(pr.strata == 'MEDIUM', 'opening it beside the auction house, by any route')
+    AuctionHouseFrame, M.hookedAH = nil, nil
+    pr.SetFrameStrata, pr.SetToplevel = nil, nil
+end
 -- auction house filters: read from g_auctionHouseFilters, applied before the cap
 Enum = Enum or {}
 Enum.AuctionHouseFilter = { PoorQuality = 6, CommonQuality = 7, UncommonQuality = 8, RareQuality = 9, EpicQuality = 10,

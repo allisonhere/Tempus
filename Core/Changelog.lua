@@ -1,6 +1,12 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.27.3", sections = {
+        { title = "Fixed", items = {
+            { 0, "|cffffffffGear Advisor no longer covers the auction house.|r Beside the auction house the Gear Advisor window now sits under it, so the auction house and its buy confirmation always show on top where they overlap. Away from the auction house it stays on top as before." },
+            { 0, "|cffffffffClick an item in Gear Advisor to keep it selected.|r The detail pane followed the mouse, so reaching the Find button meant crossing other rows and changing the item on the way. Click a row to keep it in the pane, then click its button (Find, Equip or Recipes); click it again to let go. Hovering still previews while nothing is kept." },
+        } },
+    } },
     { version = "2.27.2", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffGear Report is copy and paste.|r |cffffffffShare my gear data|r used to whisper the report to a character that had to be online at the same moment, so most reports never arrived. It now opens the report as text, with a link beside it: copy the report, open the link, and paste it into a new issue on the Tempus GitHub page. Nothing is sent from the game, the report holds no character, realm or account name, and a report an older version left waiting to be whispered is dropped." },

@@ -97,10 +97,14 @@ local function GradientCurve()
     return gradientCurve
 end
 
+-- r, g, b, and true as a fourth value when the colour is secret (a player whose class the client
+-- hides, as in battlegrounds): such a colour may only be handed to a setter, never dimmed.
 local function UnitColor(unit)
     if Bool(UnitIsPlayer, unit) then
         local _, class = Plain(UnitClass, unit)
         if type(class) == "string" then return S.ClassColor(class) end
+        local hidden, r, g, b = S.SecretClassColor(unit)
+        if hidden then return r, g, b, true end
     end
     if Bool(UnitIsTapDenied, unit) then return 0.55, 0.55, 0.55 end
     if UnitSelectionColor then
@@ -179,26 +183,43 @@ local function UpdateHealth(f)
         hp:SetStatusBarColor(0.35, 0.35, 0.35)
         hp.bg:SetVertexColor(0.1, 0.1, 0.1, 0.9)
     elseif mode == "DARK" then
-        local r, g, b = UnitColor(unit)
+        local r, g, b, hidden = UnitColor(unit)
         hp:SetStatusBarColor(0.13, 0.14, 0.16)
-        hp.bg:SetVertexColor(r * 0.55, g * 0.55, b * 0.55, 0.95)
+        if not hidden then
+            hp.bg:SetVertexColor(r * 0.55, g * 0.55, b * 0.55, 0.95)
+        elseif not pcall(hp.bg.SetVertexColor, hp.bg, r, g, b, 0.55) then
+            -- a secret colour can't be dimmed: lower alpha darkens it against the frame instead
+            hp.bg:SetVertexColor(0.1, 0.1, 0.1, 0.9)
+        end
     elseif mode == "GRADIENT" and GradientCurve() and UnitHealthPercent then
         local ok = pcall(function()
             local c = UnitHealthPercent(unit, true, gradientCurve)
             hp:SetStatusBarColor(c:GetRGB())
         end)
-        if not ok then hp:SetStatusBarColor(UnitColor(unit)) end
+        if not ok then
+            local r, g, b, hidden = UnitColor(unit)
+            if not (hidden and pcall(hp.SetStatusBarColor, hp, r, g, b)) then
+                if hidden then r, g, b = 0.85, 0.2, 0.2 end
+                hp:SetStatusBarColor(r, g, b)
+            end
+        end
         hp.bg:SetVertexColor(0.08, 0.09, 0.11, 0.9)
     else
-        local r, g, b
+        local r, g, b, hidden
         if mode == "REACTION" and Bool(UnitIsPlayer, unit) then
             -- Reaction mode ignores class: friendly players green, hostile red.
             if Bool(UnitIsFriend, "player", unit) then r, g, b = 0.2, 0.75, 0.3 else r, g, b = 0.85, 0.2, 0.2 end
         else
-            r, g, b = UnitColor(unit)
+            r, g, b, hidden = UnitColor(unit)
         end
-        hp:SetStatusBarColor(r, g, b)
-        hp.bg:SetVertexColor(r * 0.18, g * 0.18, b * 0.18, 0.9)
+        if hidden and pcall(hp.SetStatusBarColor, hp, r, g, b) then
+            -- a secret colour can't be dimmed for the backing: the plain dark one instead
+            hp.bg:SetVertexColor(0.08, 0.09, 0.11, 0.9)
+        else
+            if hidden then r, g, b = 0.85, 0.2, 0.2 end
+            hp:SetStatusBarColor(r, g, b)
+            hp.bg:SetVertexColor(r * 0.18, g * 0.18, b * 0.18, 0.9)
+        end
     end
 
     -- Text

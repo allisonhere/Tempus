@@ -572,6 +572,23 @@ function S.ClassColor(class)
     return 0.6, 0.6, 0.6
 end
 
+-- A unit's class colour while the client keeps its class secret: in battlegrounds an enemy
+-- player's class token is secret, though UnitIsPlayer still answers. The game turns the secret
+-- token into a colour itself (C_ClassColor), and the values only ever go to a widget setter:
+-- never compare them or do arithmetic on them. Returns true, r, g, b, or false when the class
+-- is readable (use S.ClassColor) or no colour could be made.
+function S.SecretClassColor(unit)
+    if not (UnitClass and C_ClassColor and C_ClassColor.GetClassColor) then return false end
+    local ok, _, class = pcall(UnitClass, unit)
+    if not ok or not T.issecret(class) then return false end
+    local okC, r, g, b = pcall(function()
+        local c = C_ClassColor.GetClassColor(class)
+        return c.r, c.g, c.b
+    end)
+    if not okC then return false end
+    return true, r, g, b
+end
+
 ----------------------------------------------------------------------------------------
 -- The one hidden parent for Blizzard frames Tempus replaces. Edit Mode and managed
 -- containers call layout methods on a frame's parent (Layout, MarkDirty,

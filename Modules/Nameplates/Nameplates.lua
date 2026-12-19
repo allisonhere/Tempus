@@ -159,6 +159,8 @@ local function ReactionColor(unit)
     return c.hostile[1], c.hostile[2], c.hostile[3]
 end
 
+-- r, g, b, and true as a fourth value when the colour is secret (a player whose class the client
+-- hides, as in battlegrounds): such a colour may only be handed to a setter, never dimmed.
 local function HealthColor(f)
     local unit, db = f.unit, NP.db
     if Bool(UnitIsPlayer, unit) then
@@ -166,6 +168,8 @@ local function HealthColor(f)
         if (hostile and db.classColorEnemies) or (not hostile and db.classColorFriends) then
             local _, class = Plain(UnitClass, unit)
             if type(class) == "string" then return S.ClassColor(class) end
+            local hidden, r, g, b = S.SecretClassColor(unit)
+            if hidden then return r, g, b, true end
         end
     end
     if Bool(UnitIsTapDenied, unit) then
@@ -224,11 +228,22 @@ local function UpdateHealth(f)
 end
 
 local function UpdateColor(f)
-    local r, g, b = HealthColor(f)
-    f.health:SetStatusBarColor(r, g, b)
-    f.health.bg:SetVertexColor(r * 0.18, g * 0.18, b * 0.18, 0.9)
+    local r, g, b, hidden = HealthColor(f)
+    if hidden and pcall(f.health.SetStatusBarColor, f.health, r, g, b) then
+        -- a secret colour can't be dimmed for the backing: the plain dark one instead
+        f.health.bg:SetVertexColor(0.08, 0.09, 0.11, 0.9)
+    else
+        if hidden then
+            local c = NP.db.colors[f.hostile and "hostile" or "friendly"]
+            r, g, b, hidden = c[1], c[2], c[3], false
+        end
+        f.health:SetStatusBarColor(r, g, b)
+        f.health.bg:SetVertexColor(r * 0.18, g * 0.18, b * 0.18, 0.9)
+    end
     if f.nameOnly then
-        f.nameText:SetTextColor(r, g, b)
+        if not (hidden and pcall(f.nameText.SetTextColor, f.nameText, r, g, b)) then
+            f.nameText:SetTextColor(hidden and 1 or r, hidden and 1 or g, hidden and 1 or b)
+        end
     else
         f.nameText:SetTextColor(1, 1, 1)
     end

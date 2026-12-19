@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.27.2", sections = {
+        { title = "Fixed", items = {
+            { 0, "|cffffffffBuying a bank tab from the Tempus bank.|r Clicking the + on a locked tab ended in \"Tempus has been blocked from an action only available to the Blizzard UI\", because the game does not let an addon confirm a purchase. The + now opens the game's own bank, where you buy the tab with its own button." },
+        } },
+    } },
     { version = "2.27.1", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffEmpty quiver and ammo pouch slots sit with the ammo.|r In Grid view, with empty slots shown, the free slots of a quiver or ammo pouch now sit in the bottom block right after your arrows and shot instead of in the middle of the bags." },

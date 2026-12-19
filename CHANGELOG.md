@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.2
+
+### Fixed
+- **Buying a bank tab from the Tempus bank.** Clicking the + on a locked tab ended in "Tempus has been blocked from an action only available to the Blizzard UI", because the game does not let an addon confirm a purchase. The + now opens the game's own bank, where you buy the tab with its own button.
+
 ## 2.27.1
 
 ### Changed

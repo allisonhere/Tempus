@@ -139,13 +139,13 @@ client.BankTabs = function()
         { container = 8, slots = 0, free = 0, bought = false, name = "Bank tab 3" } } }
 end
 local bought
-client.BuyBankTab = function() bought = true end
+owner.ShowBankManagement = function() bought = true end
 bank.bagBar:Refresh()
 local tb = bank.bagBar.buttons
 assert(tb[1].tab.bought and not tb[1].buyable and tb[2].buyable and not tb[3].buyable, "only the next unbought tab is buyable")
 assert(bank.bagBar.summary.text:find("1 of 3 tabs") and bank.bagBar.summary.text:find("20 free") and bank.bagBar.summary.text:find("2 to buy"), bank.bagBar.summary.text)
 tb[3].scripts.OnClick(tb[3], "LeftButton"); assert(not bought, "locked tab cannot be bought")
-tb[2].scripts.OnClick(tb[2], "LeftButton"); assert(bought, "next tab buys through the client")
+tb[2].scripts.OnClick(tb[2], "LeftButton"); assert(bought, "next tab opens the game's own bank to buy it")
 tb[1].scripts.OnClick(tb[1], "LeftButton"); assert(calls.SetBagFilter[1] == 6, "bought tab filters")
 tb[2].scripts.OnEnter(tb[2])
 assert(owner.db.tabCosts["2"] == 150000, "next tab price is remembered under its tab number")

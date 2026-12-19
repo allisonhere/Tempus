@@ -137,3 +137,65 @@ assert(not Way.mini.shown, "missing position hides only the minimap marker")
 Way:Command("clear")
 assert(not Way.world.shown and not Way.mini.shown, "clear removes both markers")
 print("PASS: map markers draw without facing and world pin survives missing player position")
+
+-- The Ctrl+click note on the world map: clear of the bottom strip (coordinate readouts), gone a few seconds
+-- after the map opens, back when the map is opened again, and never again once a map pin became the waypoint.
+do
+    local clock, mapOpen, points = 100, true, {}
+    GetTime = function() return clock end
+    WorldMapFrame.IsShown = function() return mapOpen end
+    WorldMapFrame.GetFrameLevel = function() return 1 end
+    local text = UI.Style.Text
+    UI.Style.Text = function(...)
+        local w = text(...)
+        w.GetStringWidth = function() return 240 end
+        return w
+    end
+    local create = CreateFrame
+    CreateFrame = function(...)
+        local w = create(...)
+        w.SetPoint = function(_, point, _, _, x, y) points[#points + 1] = { point = point, x = x, y = y } end
+        return w
+    end
+    Way.db = { mapClick = true }
+    Way:UpdateMapHint()
+    assert(Way.hint and Way.hint.shown, "the note shows when the map opens")
+    assert(points[1].point == "BOTTOM" and points[1].x == 0 and points[1].y >= 48, "above the bottom strip, where coordinates sit")
+    clock = 105.9
+    Way:UpdateMapHint()
+    assert(Way.hint.shown)
+    clock = 106
+    Way:UpdateMapHint()
+    assert(not Way.hint.shown, "it goes away after a few seconds")
+    clock = 500
+    Way:UpdateMapHint()
+    assert(not Way.hint.shown, "and stays away while the map is open")
+    mapOpen = false
+    Way:UpdateMapHint()
+    mapOpen = true
+    Way:UpdateMapHint()
+    assert(Way.hint.shown, "opening the map again shows it again")
+    Way.db.mapClick = false
+    Way:UpdateMapHint()
+    assert(not Way.hint.shown, "no note with the map click turned off")
+    Way.db.mapClick = true
+    Way:UpdateMapHint()
+    assert(Way.hint.shown)
+    C_Map.GetUserWaypoint = function() return { uiMapID = 37, position = { GetXY = function() return 0.3, 0.3 end } } end
+    Way.lastPin = nil
+    Way:FromMapPin()
+    assert(Way.db.target.label == "Map waypoint" and Way.db.mapHintDone, "a map pin became the waypoint")
+    Way:UpdateMapHint()
+    assert(not Way.hint.shown, "the note is done once the Ctrl+click was used")
+    mapOpen = false
+    Way:UpdateMapHint()
+    mapOpen = true
+    Way:UpdateMapHint()
+    assert(not Way.hint.shown, "also on later map opens")
+    -- Used before the note was ever built: nothing is created.
+    Way.hint = nil
+    Way:UpdateMapHint()
+    assert(Way.hint == nil)
+    CreateFrame, UI.Style.Text = create, text
+    print("PASS: the map note stays clear of the coordinates, goes away, and stops after first use")
+end

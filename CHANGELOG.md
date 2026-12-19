@@ -5,6 +5,9 @@
 ### Changed
 - **Gear Report is copy and paste.** **Share my gear data** used to whisper the report to a character that had to be online at the same moment, so most reports never arrived. It now opens the report as text, with a link beside it: copy the report, open the link, and paste it into a new issue on the Tempus GitHub page. Nothing is sent from the game, the report holds no character, realm or account name, and a report an older version left waiting to be whispered is dropped.
 
+### Fixed
+- **World map note no longer covers coordinates.** The "Ctrl+click the map to set a Tempus waypoint" note sat on the map's bottom edge, on top of the coordinates other map addons show there. It now sits higher, goes away a few seconds after the map opens, and stops appearing once you have set a waypoint that way.
+
 ## 2.27.1
 
 ### Changed

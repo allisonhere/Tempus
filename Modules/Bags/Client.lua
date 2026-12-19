@@ -215,18 +215,6 @@ function Client:BankTabs()
     return out
 end
 
--- Ask the game to sell the next bank tab, through Blizzard's own confirmation (it shows the cost).
-function Client:BuyBankTab()
-    local env = self.env
-    local btype = env.Enum and env.Enum.BankType and env.Enum.BankType.Character
-    if btype ~= nil and type(env.StaticPopup_Show) == "function" and env.StaticPopupDialogs
-        and env.StaticPopupDialogs.CONFIRM_BUY_BANK_TAB then
-        env.StaticPopup_Show("CONFIRM_BUY_BANK_TAB", nil, nil, { bankType = btype })
-        return true
-    end
-    return false
-end
-
 -- True when this container id is a bag slot you can equip a bag in (empty or not).
 function Client:IsBagSlot(container)
     local env, C = self.env, self.env.C_Container

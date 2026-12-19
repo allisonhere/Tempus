@@ -60,7 +60,7 @@ local function Button(self, index)
                 local costs = self.owner.db and self.owner.db.tabCosts or {}
                 if b.buyable then
                     GameTooltip:AddLine("Price: " .. (info and info.nextCost and Money(info.nextCost) or "unknown"), 1, 0.82, 0.25)
-                    GameTooltip:AddLine("Click to buy this tab", 0.4, 0.95, 0.5)
+                    GameTooltip:AddLine("Click to open the bank and buy this tab", 0.4, 0.95, 0.5)
                     if info and info.canAfford == false then GameTooltip:AddLine("You cannot afford it yet", 0.95, 0.4, 0.35) end
                 else
                     local seen = costs[tostring(b.index)]
@@ -119,7 +119,9 @@ local function Button(self, index)
     end)
     button:SetScript("OnClick", function(b, mouse)
         if b.tab and not b.tab.bought then
-            if b.buyable then self.owner.client:BuyBankTab() end
+            -- The purchase itself must run from Blizzard's own bank window: a confirmation opened from here
+            -- would run its Yes button as Tempus, and the game refuses PurchaseBankTab to an addon.
+            if b.buyable then self.owner:ShowBankManagement() end
             return
         end
         if CursorHasItem() then              -- click-to-drop, like the stock bag slots

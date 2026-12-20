@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.28.0
+
+### Added
+- **Upgrades for your other characters.** Tempus now saves what each character wears (and its level and build) when you play it. When an item tooltip or a bag shows something you could hand on that would improve another character on this realm and faction, it says so, for example `Better for Sultry (Hunter 34) +6.2%`, and the bags mark it with a blue arrow. It works for gear you cannot use yourself, which is the point: it saves gear an alt could wear from being vendored. Soulbound items and items that bind when picked up are left out. A new alt shows up after you have logged in on it once. `/tempus judge alts` lists the saved characters, `/tempus judge <item>` names the alts it would help, and Convenience > Gear scores has a switch.
+
 ## 2.27.2
 
 ### Changed

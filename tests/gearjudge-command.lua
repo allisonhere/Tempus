@@ -57,4 +57,16 @@ assert(Judge("hello"):find("usage:", 1, true) and #scored == 0)
 assert(Judge(nil):find("usage:", 1, true))
 assert(Judge("|cffa335ee|Hspell:5|h[A Spell]|h|r"):find("usage:", 1, true), "only item links count")
 
+-- Other characters: the alts an item would help follow the score, and "alts" lists the saved ones.
+T.GearAdvisor.Alts = {
+    Hints = function(link) if link == bare then return { { name = "Sultry", class = "WARRIOR", level = 34, pct = 6.2 } } end return {} end,
+    Label = function(hint) return hint.name .. " (Warrior 34)" end,
+    Describe = function() return { "Sultry (Warrior 34): Arms, 3 pieces worn, saved today" } end,
+}
+Judge(bare)
+assert(printed[2] == "  better for Sultry (Warrior 34): +6.2%", tostring(printed[2]))
+Judge(old); assert(#printed == 1, "no alt, no line")
+assert(Judge("alts") == "Sultry (Warrior 34): Arms, 3 pieces worn, saved today" and #scored == 0, "the saved characters")
+T.GearAdvisor.Alts.Describe = function() return {} end
+assert(Judge("alts"):find("log in on each one", 1, true), "none saved yet")
 print("PASS: gearjudge command")

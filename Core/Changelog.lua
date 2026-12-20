@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.28.0", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffUpgrades for your other characters.|r Tempus now saves what each character wears (and its level and build) when you play it. When an item tooltip or a bag shows something you could hand on that would improve another character on this realm and faction, it says so, for example |cff9fd6ffBetter for Sultry (Hunter 34) +6.2%|r, and the bags mark it with a blue arrow. It works for gear you cannot use yourself, which is the point: it saves gear an alt could wear from being vendored. Soulbound items and items that bind when picked up are left out. A new alt shows up after you have logged in on it once. |cff9fd6ff/tempus judge alts|r lists the saved characters, |cff9fd6ff/tempus judge <item>|r names the alts it would help, and Convenience > Gear scores has a switch." },
+        } },
+    } },
     { version = "2.27.2", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffGear Report is copy and paste.|r |cffffffffShare my gear data|r used to whisper the report to a character that had to be online at the same moment, so most reports never arrived. It now opens the report as text, with a link beside it: copy the report, open the link, and paste it into a new issue on the Tempus GitHub page. Nothing is sent from the game, the report holds no character, realm or account name, and a report an older version left waiting to be whispered is dropped." },

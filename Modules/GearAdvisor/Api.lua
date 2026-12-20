@@ -89,6 +89,9 @@ local function StatsFor(link)
     return nil
 end
 
+-- The same readers, for a context built from someone else's saved gear (Alts.lua).
+A.InfoFor, A.StatsFor = InfoFor, StatsFor
+
 local function CanDual()
     local fn = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsSpellKnown
     local known

@@ -147,26 +147,65 @@ end
 
 -- Tooltips -----------------------------------------------------------------------------------------------
 
+-- One line for a character that would gain from the item: "Sultry (Hunter 34)   +6.2%".
+function TT.AltLine(hint)
+    local J = Judge()
+    if not (J and type(hint) == "table" and Num(hint.pct) and GA.Alts) then return nil end
+    local r, g, b = J.PercentColor(hint.pct)
+    return "Better for " .. GA.Alts.Label(hint), J.PercentText(hint.pct), r, g, b
+end
+
+-- Is this copy already soulbound (or bound to a quest, or still to bind on pickup)? Then it cannot be handed to
+-- another character. The tooltip says so in its first lines.
+local BOUND_TEXTS = { "ITEM_SOULBOUND", "ITEM_BIND_ON_PICKUP", "ITEM_BIND_QUEST" }
+local function Bound(tip)
+    local name = tip.GetName and tip:GetName()
+    if not name or not tip.NumLines then return false end
+    for i = 2, math.min(tip:NumLines() or 0, 10) do
+        local fs = _G[name .. "TextLeft" .. i]
+        local text = fs and fs.GetText and fs:GetText()
+        if type(text) == "string" and Readable(text) then
+            for _, key in ipairs(BOUND_TEXTS) do
+                if _G[key] and text == _G[key] then return true end
+            end
+        end
+    end
+    return false
+end
+
 function TT.AddTooltip(tip)
     if not (tip and tip.AddDoubleLine and tip.GetItem) then return end
-    if not Enabled("tooltip") then return end
+    local mine, alts = Enabled("tooltip"), Enabled("alts") and GA.Alts
+    if not (mine or alts) then return end
     local link = TipLink(tip)
     if not link or tip.tempusGearKey == link then return end
     tip.tempusGearKey = link
     local result, reason = Score(link, Spare(tip))
-    if not result then
-        if reason == "NOT_CACHED" then Schedule(tip, link) end
-        return
+    if mine and result then
+        -- Worked out while worn gear was still loading: show it, and look again when item data arrives.
+        if result.incomplete then Schedule(tip, link) end
+        local left, right, r, g, b, extras = TT.Line(result)
+        if left then
+            tip:AddDoubleLine(left, right or " ", r, g, b, r, g, b)
+            for _, e in ipairs(extras or {}) do tip:AddLine(e[1], e[2], e[3], e[4], true) end
+        end
+    elseif not result and reason == "NOT_CACHED" then
+        Schedule(tip, link)
     end
-    -- Worked out while worn gear was still loading: show it, and look again when item data arrives.
-    if result.incomplete then Schedule(tip, link) end
-    local left, right, r, g, b, extras = TT.Line(result)
-    if not left then return end
-    tip:AddDoubleLine(left, right or " ", r, g, b, r, g, b)
-    for _, e in ipairs(extras or {}) do tip:AddLine(e[1], e[2], e[3], e[4], true) end
-    if result.equipped then return end
-    local sl, sr, sR, sG, sB = TT.SharpieLine(link)
-    if sl then tip:AddDoubleLine(sl, sr, 0.7, 0.72, 0.78, sR, sG, sB) end
+    if result and result.equipped then return end
+    -- Other characters: also for gear you cannot use yourself, which is why this does not need a result.
+    if alts then
+        local hints, altReason = GA.Alts.Hints(link, Bound(tip))
+        if not hints and altReason == "NOT_CACHED" then Schedule(tip, link) end
+        for _, hint in ipairs(hints or {}) do
+            local al, ar, aR, aG, aB = TT.AltLine(hint)
+            if al then tip:AddDoubleLine(al, ar, aR, aG, aB, aR, aG, aB) end
+        end
+    end
+    if mine and result then
+        local sl, sr, sR, sG, sB = TT.SharpieLine(link)
+        if sl then tip:AddDoubleLine(sl, sr, 0.7, 0.72, 0.78, sR, sG, sB) end
+    end
 end
 
 function TT.Prepare(tip)

@@ -70,6 +70,11 @@ Modules\Swing\Swing.lua
 Modules\Swing\Pages.lua
 Modules\Ticker\Ticker.lua
 Modules\Ticker\Pages.lua
+Modules\Hunter\Spells.lua
+Modules\Hunter\Comforts.lua
+Modules\Hunter\Bars.lua
+Modules\Hunter\Hunter.lua
+Modules\Hunter\Pages.lua
 Modules\Danger\Danger.lua
 Modules\Danger\Pages.lua
 Modules\DPSTrack\State.lua

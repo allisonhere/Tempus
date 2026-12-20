@@ -1,6 +1,12 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.28.0", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffHunter bars.|r Hunters get two small buttons, one for traps and one for tracking. Click one to open a row of the spells you know, click a spell to use it, and the row closes again. They work in combat. The trap row shows each trap's cooldown and marks the one you set last. The tracking row marks the tracking you have on, if the game reports it, and can include Find Herbs, Minerals, Fish and Treasure. Under Combat > Hunter you choose which way each row opens, the button size and spacing, and whether it closes after use. Unlock the UI to move them." },
+            { 0, "|cffffffffHunter reminders.|r A toast when your arrows or shot drop under a number you pick (200 by default), and once more only after you restock. An optional toast when your pet is missing, off by default." },
+        } },
+    } },
     { version = "2.27.2", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffGear Report is copy and paste.|r |cffffffffShare my gear data|r used to whisper the report to a character that had to be online at the same moment, so most reports never arrived. It now opens the report as text, with a link beside it: copy the report, open the link, and paste it into a new issue on the Tempus GitHub page. Nothing is sent from the game, the report holds no character, realm or account name, and a report an older version left waiting to be whispered is dropped." },

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.28.0
+
+### Added
+- **Hunter bars.** Hunters get two small buttons, one for traps and one for tracking. Click one to open a row of the spells you know, click a spell to use it, and the row closes again. They work in combat. The trap row shows each trap's cooldown and marks the one you set last. The tracking row marks the tracking you have on, if the game reports it, and can include Find Herbs, Minerals, Fish and Treasure. Under Combat > Hunter you choose which way each row opens, the button size and spacing, and whether it closes after use. Unlock the UI to move them.
+- **Hunter reminders.** A toast when your arrows or shot drop under a number you pick (200 by default), and once more only after you restock. An optional toast when your pet is missing, off by default.
+
 ## 2.27.2
 
 ### Changed

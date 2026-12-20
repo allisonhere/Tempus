@@ -1480,7 +1480,7 @@ function M:BuildUpgradePanel()
         M:RefreshUpgrades()
     end)
     p:SetScript("OnHide", function(f)
-        M.pinnedKey = nil
+        M.pinnedKey, M.panelFront = nil, false
         f:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
         pcall(f.UnregisterEvent, f, "BAG_UPDATE_DELAYED")
     end)
@@ -1488,6 +1488,7 @@ function M:BuildUpgradePanel()
     -- stored when you press Search), so while the list is open, look for a change twice a second.
     local waited = 0
     p:SetScript("OnUpdate", function(f, elapsed)
+        M:TrackFront(f)
         if f.fade then            -- a short fade-in when the window opens
             f.fade = math.min(1, f.fade + (elapsed or 0) / 0.18)
             f:SetAlpha(f.fade)
@@ -1751,14 +1752,15 @@ end
 
 -- The window sits above everything (it opens from the settings window too). Beside the auction house it
 -- drops one layer below the auction house instead, so the auction house and its dialogs (the buy
--- confirmation) always cover it where they overlap.
+-- confirmation) cover it where they overlap, until you click the window: then it comes to the front, and it
+-- goes back under when you click the auction house or its buy confirmation opens.
 local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
 function M:ApplyPanelStrata()
     local p = self.upgradePanel
     if not p then return end
     local ah = AuctionHouseFrame
     local strata = "FULLSCREEN"
-    if ah and ah.IsShown and ah:IsShown() and ah.GetFrameStrata then
+    if not self.panelFront and ah and ah.IsShown and ah:IsShown() and ah.GetFrameStrata then
         local at = ah:GetFrameStrata()
         for i = 2, #STRATA do
             if STRATA[i] == at then strata = STRATA[i - 1] end
@@ -1766,6 +1768,30 @@ function M:ApplyPanelStrata()
     end
     p:SetFrameStrata(strata)
     if p.SetToplevel then p:SetToplevel(strata == "FULLSCREEN") end
+end
+
+-- Called every frame while the window is open: a mouse press on the window brings it to the front, a press on
+-- the auction house (or its buy confirmation opening) puts it back under. Frames that eat clicks (rows,
+-- buttons) never tell the window, so this watches the mouse itself.
+function M:TrackFront(p)
+    local ah = AuctionHouseFrame
+    if not (ah and ah.IsShown and ah:IsShown()) then return end
+    local buying = ah.BuyDialog and ah.BuyDialog.IsShown and ah.BuyDialog:IsShown()
+    if self.panelFront and buying then
+        self.panelFront = false
+        self:ApplyPanelStrata()
+        return
+    end
+    if not (IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))) then return end
+    local onPanel = p:IsMouseOver()
+    if onPanel and not self.panelFront and not buying then
+        self.panelFront = true
+        self:ApplyPanelStrata()
+        if p.Raise then p:Raise() end
+    elseif not onPanel and self.panelFront and ah.IsMouseOver and ah:IsMouseOver() then
+        self.panelFront = false
+        self:ApplyPanelStrata()
+    end
 end
 
 function M:HideUpgrades()
@@ -1800,7 +1826,7 @@ function M:HookAuctionHouse()
     local ah = AuctionHouseFrame
     if self.hookedAH == ah or not (ah and ah.HookScript) then return end
     self.hookedAH = ah
-    local function Apply() M:ApplyPanelStrata() end
+    local function Apply() M.panelFront = false; M:ApplyPanelStrata() end
     ah:HookScript("OnShow", Apply)
     ah:HookScript("OnHide", Apply)
 end

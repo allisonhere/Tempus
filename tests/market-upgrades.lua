@@ -329,10 +329,41 @@ do
     assert(pr.strata == 'LOW', 'and under it again when it opens')
     ah.GetFrameStrata = function() return 'HIGH' end
     M:ApplyPanelStrata(); assert(pr.strata == 'MEDIUM', 'follows the auction house layer')
+    -- clicking the window brings it to the front; clicking the auction house, or its buy confirmation
+    -- opening, puts it back under
+    ah.GetFrameStrata = function() return 'MEDIUM' end
+    ah.shown = true; M:ApplyPanelStrata()
+    local down, overPanel, overAH, raised = false, false, false, 0
+    IsMouseButtonDown = function() return down end
+    pr.IsMouseOver = function() return overPanel end
+    ah.IsMouseOver = function() return overAH end
+    pr.Raise = function() raised = raised + 1 end
+    ah.BuyDialog = false         -- the stub answers any unset key with a function; a real frame answers nil
+    M:TrackFront(pr); assert(pr.strata == 'LOW', 'no click, no change')
+    overPanel, down = true, true
+    M:TrackFront(pr)
+    assert(pr.strata == 'FULLSCREEN' and pr.toplevel and raised == 1, 'a click on the window brings it to the front')
+    M:TrackFront(pr); assert(raised == 1, 'holding the button does not raise again')
+    down, overPanel = false, false
+    M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN', 'it stays in front after the click')
+    down, overAH = true, true
+    M:TrackFront(pr); assert(pr.strata == 'LOW', 'a click on the auction house puts it back under')
+    down, overAH = false, false
+    overPanel, down = true, true; M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN')
+    down = false
+    ah.BuyDialog = { IsShown = function() return true end }
+    M:TrackFront(pr); assert(pr.strata == 'LOW', 'the buy confirmation opening puts it under')
+    down = true; M:TrackFront(pr); assert(pr.strata == 'LOW', 'and a click on the window does not cover the confirmation')
+    ah.BuyDialog.IsShown = function() return false end
+    M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN', 'once the confirmation is gone a click brings it forward')
+    down, overPanel = false, false
+    ah.shown = false; hooks.OnHide(ah); ah.shown = true; hooks.OnShow(ah)
+    assert(pr.strata == 'LOW', 'the auction house opening resets it to under')
+    IsMouseButtonDown, pr.IsMouseOver, ah.IsMouseOver, ah.BuyDialog = nil, nil, nil, nil
     pr:Hide(); ah.shown = false; pr:Show()
     assert(pr.strata == 'FULLSCREEN', 'opening it with the auction house closed')
     ah.shown = true; pr:Hide(); pr:Show()
-    assert(pr.strata == 'MEDIUM', 'opening it beside the auction house, by any route')
+    assert(pr.strata == 'LOW', 'opening it beside the auction house, by any route')
     AuctionHouseFrame, M.hookedAH = nil, nil
     pr.SetFrameStrata, pr.SetToplevel = nil, nil
 end

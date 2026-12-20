@@ -3,6 +3,7 @@ local _, T = ...
 T.changelog = {
     { version = "2.27.3", sections = {
         { title = "Fixed", items = {
+            { 0, "|cffffffffClick the Gear Advisor window to bring it to the front.|r Beside the auction house the window sat under it with no way to raise it. Clicking anywhere on it now puts it in front; clicking the auction house puts it back under. While the auction house's buy confirmation is open the window stays under it." },
             { 0, "|cffffffffGear Advisor no longer covers the auction house.|r Beside the auction house the Gear Advisor window now sits under it, so the auction house and its buy confirmation always show on top where they overlap. Away from the auction house it stays on top as before." },
             { 0, "|cffffffffClick an item in Gear Advisor to keep it selected.|r The detail pane followed the mouse, so reaching the Find button meant crossing other rows and changing the item on the way. Click a row to keep it in the pane, then click its button (Find, Equip or Recipes); click it again to let go. Hovering still previews while nothing is kept." },
         } },

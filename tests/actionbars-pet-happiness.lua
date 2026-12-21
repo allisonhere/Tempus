@@ -1,4 +1,4 @@
--- Action bars: a Hunter's pet happiness icon sits under the pet bar and follows the pet.
+-- Action bars: a Hunter's pet happiness icon is its own movable frame and follows the pet.
 local function stub()
     return setmetatable({}, { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return function() end end end })
 end
@@ -15,22 +15,31 @@ CreateFrame = function(kind, _, parent)
     badges[#badges + 1] = f
     return f
 end
+UIParent = stub()
+local registered, applied = nil, nil
 local secret = {}
 local pet, happiness, damage, class = true, 3, 25, "HUNTER"
 function UnitExists() return pet end
 function UnitClass() return class, class end
 C_PetInfo = { GetPetHappiness = function() return happiness, damage end }
 local T = { issecret = function(v) return v == secret end, db = {}, NewModule = function() end, RegisterPage = function() end,
-    Wrap = function(_, _, fn) return fn end, Style = {} }
+    Wrap = function(_, _, fn) return fn end, Style = {},
+    Movers = { Register = function(_, frame, opts) registered = { frame = frame, opts = opts } end,
+        ApplyPoint = function(frame, cfg) applied = { frame = frame, cfg = cfg } end } }
 function T.Num(v) return type(v) == "number" and v == v end
-T.ActionBars = { bars = { pet = stub() }, db = { petHappiness = true } }
+local place = { point = { "BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", -380, 146 } }
+T.ActionBars = { bars = { pet = stub() }, db = { petHappiness = true, happiness = place } }
 assert(loadfile("Modules/ActionBars/PetHappiness.lua"))("Tempus", T)
 local AB = T.ActionBars
 
 AB:BuildHappiness()
 local badge = assert(AB.happiness, "built for a Hunter")
-assert(badge.parent == AB.bars.pet, "the bar's own visibility hides it")
-assert(badge.point[1] == "TOPLEFT" and badge.point[3] == "BOTTOMLEFT", "under the bar")
+assert(badge.parent == UIParent, "its own frame, not stuck to the pet bar")
+assert(registered and registered.frame == badge and registered.opts.cfg() == place, "it can be moved")
+assert(registered.opts.enabled() == true and applied.frame == badge and applied.cfg == place, "placed from its saved point")
+AB.db.petHappiness = false
+assert(registered.opts.enabled() == false, "no mover when switched off")
+AB.db.petHappiness = true
 assert(badge.shown and badge.label == "Happy" and badge.icon.coords[1] == 0 and badge.damage == 25)
 
 happiness = 2; AB:UpdateHappiness()
@@ -51,7 +60,7 @@ C_PetInfo = nil; GetPetHappiness = function() return 3 end
 AB:UpdateHappiness(); assert(badge.shown, "the old global API still works")
 
 -- Other classes never get the badge.
-AB.happiness, class = nil, "WARLOCK"
+AB.happiness, class, registered = nil, "WARLOCK", nil
 AB:BuildHappiness()
-assert(AB.happiness == nil)
+assert(AB.happiness == nil and registered == nil)
 print("PASS: actionbars pet happiness")

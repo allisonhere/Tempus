@@ -42,7 +42,8 @@ AB.defaults = {
     rangeColor = true,
     greyOnCooldown = true,      -- grey a button's icon while its spell is on cooldown
     showEmpty = false,          -- empty slots on bars 2-8 (they always show while dragging)
-    petHappiness = true,        -- Hunters: the pet's happiness icon under the pet bar
+    petHappiness = true,        -- Hunters: the pet's happiness icon, movable
+    happiness = { point = { "BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", -380, 146 } },
     bars = {
         bar1 = Bar("BOTTOM", 0, 42),
         bar2 = Bar("BOTTOM", 0, 84),

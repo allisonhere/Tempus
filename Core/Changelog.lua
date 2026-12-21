@@ -3,7 +3,7 @@ local _, T = ...
 T.changelog = {
     { version = "2.28.0", sections = {
         { title = "Added", items = {
-            { 0, "|cffffffffPet happiness under the pet bar.|r Hunters see a small happy, content or unhappy icon under the pet bar while a pet is out. Hover it for the pet's damage bonus. It moves with the bar, and |cffffffffAction Bars > General > Show pet happiness|r turns it off." },
+            { 0, "|cffffffffPet happiness icon.|r Hunters see a small happy, content or unhappy icon while a pet is out. Hover it for the pet's damage bonus. Unlock Tempus to drag it anywhere; |cffffffffAction Bars > General > Show pet happiness|r turns it off." },
         } },
     } },
     { version = "2.27.2", sections = {

@@ -12,7 +12,7 @@ Forever hides health, auras and range from addons during combat. Tempus is writt
 - **Combat Pulse**, one compact strip with your DPS, a swing line, and small cues that appear only when they matter: an interruptible cast, a buff to purge, threat trouble, the execute range.
 - **Swing timer, resource ticker, cooldown row and danger alerts** for auto attacks, energy, mana and rage, spells you pick, and elites or crowds you should notice. Under the tick bar, a strip lights up when you can cast your two main spells (it picks them for the moment: Claw or Shred for a cat based on who the mob is attacking, Execute or Overpower for a warrior when the game lets you cast them, Mangle and Swipe for a bear) or your own picks, and small squares time your bleeds, buffs and damage-over-time spells (a warlock's Corruption, Curse of Agony, Immolate and Unstable Affliction) with borders that drain as the time runs out. A cat's finisher slot counts Rip down the same way. Both can be moved.
 - **Cooldown and debuff timelines.** Show your cooldowns, or your own debuffs on the target, as icons that fall down a themed timeline toward the moment they are ready or run out. Background, fade, columns and size are adjustable, with a live preview in settings.
-- **Action bars** with fading, hotkeys and range colouring. Hunters see their pet's happiness under the pet bar.
+- **Action bars** with fading, hotkeys and range colouring. Hunters get a movable pet happiness icon.
 
 ### Bags, bank and auction house
 

@@ -3,7 +3,7 @@
 ## 2.28.0
 
 ### Added
-- **Pet happiness under the pet bar.** Hunters see a small happy, content or unhappy icon under the pet bar while a pet is out. Hover it for the pet's damage bonus. It moves with the bar, and **Action Bars > General > Show pet happiness** turns it off.
+- **Pet happiness icon.** Hunters see a small happy, content or unhappy icon while a pet is out. Hover it for the pet's damage bonus. Unlock Tempus to drag it anywhere; **Action Bars > General > Show pet happiness** turns it off.
 
 ## 2.27.2
 

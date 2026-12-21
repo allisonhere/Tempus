@@ -1,5 +1,5 @@
--- Tempus UI: the Hunter's pet happiness icon, a small badge under the pet bar. Blizzard's pet frame
--- carries this icon, and Tempus hides that frame, so the bar shows it instead.
+-- Tempus UI: the Hunter's pet happiness icon, a small movable badge. Blizzard's pet frame carries this
+-- icon, and Tempus hides that frame, so Tempus shows it on its own.
 local _, T = ...
 local AB = T.ActionBars
 
@@ -43,13 +43,12 @@ function AB:UpdateHappiness()
     badge:Show()
 end
 
--- Builds the badge once and keeps it under the pet bar. The bar's own visibility rule hides it with the bar.
+-- Builds the badge once. It is its own movable frame (unlock Tempus and drag it); it shows only while a pet is out.
 function AB:BuildHappiness()
-    local bar = AB.bars.pet
-    if not bar or not IsHunter() then return end
+    if not AB.bars.pet or not IsHunter() then return end
     local badge = AB.happiness
     if not badge then
-        badge = CreateFrame("Frame", nil, bar)
+        badge = CreateFrame("Frame", nil, UIParent)
         badge:SetSize(SIZE, SIZE)
         badge:EnableMouse(true)
         badge.icon = badge:CreateTexture(nil, "ARTWORK")
@@ -64,8 +63,12 @@ function AB:BuildHappiness()
         badge:SetScript("OnLeave", function() GameTooltip:Hide() end)
         badge:Hide()
         AB.happiness = badge
+        T.Movers:Register(badge, {
+            label = "Pet Happiness", page = "ab_general",
+            cfg = function() return AB.db.happiness end,
+            enabled = function() return AB.db.petHappiness end,
+        })
     end
-    badge:ClearAllPoints()
-    badge:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -4)
+    T.Movers.ApplyPoint(badge, AB.db.happiness)
     AB:UpdateHappiness()
 end

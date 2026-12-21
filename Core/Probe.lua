@@ -46,7 +46,7 @@ local TEMPLATES = {     -- template -> frame type it must be created as
 }
 
 local APIS = {
-    "UnitHealthPercent", "UnitPowerPercent", "UnitHealthMissing", "UnitCastingDuration", "UnitChannelDuration",
+    "GetPetHappiness", "C_PetInfo.GetPetHappiness", "UnitHealthPercent", "UnitPowerPercent", "UnitHealthMissing", "UnitCastingDuration", "UnitChannelDuration",
     "UnitCastingInfo", "UnitChannelInfo", "UnitSelectionColor", "UnitInRange", "UnitGetTotalAbsorbs",
     "UnitGetDetailedHealPrediction", "CreateUnitHealPredictionCalculator", "AbbreviateNumbers",
     "RegisterUnitWatch", "RegisterStateDriver", "GetMinimapShape", "IsUsableAction", "GetActionCooldown",

@@ -42,6 +42,7 @@ AB.defaults = {
     rangeColor = true,
     greyOnCooldown = true,      -- grey a button's icon while its spell is on cooldown
     showEmpty = false,          -- empty slots on bars 2-8 (they always show while dragging)
+    petHappiness = true,        -- Hunters: the pet's happiness icon under the pet bar
     bars = {
         bar1 = Bar("BOTTOM", 0, 42),
         bar2 = Bar("BOTTOM", 0, 84),
@@ -507,6 +508,7 @@ function AB:Refresh()
     end, "ablayout")
     AB:UpdateEmpty()
     AB:GreyAll()
+    AB:BuildHappiness()
 end
 
 T:NewModule("actionbars", {
@@ -551,11 +553,16 @@ T:NewModule("actionbars", {
         ev:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
         ev:RegisterEvent("ACTIONBAR_SHOWGRID")
         ev:RegisterEvent("ACTIONBAR_HIDEGRID")
+        for _, event in ipairs({ "UNIT_HAPPINESS", "UNIT_PET", "PET_BAR_UPDATE" }) do pcall(ev.RegisterEvent, ev, event) end
         if C_EditMode then ev:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED") end
         for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE", "BAG_UPDATE_COOLDOWN" }) do
             pcall(ev.RegisterEvent, ev, event)
         end
-        ev:SetScript("OnEvent", T:Wrap("actionbars.events", function(_, event)
+        ev:SetScript("OnEvent", T:Wrap("actionbars.events", function(_, event, unit)
+            if event == "UNIT_HAPPINESS" or event == "UNIT_PET" or event == "PET_BAR_UPDATE" then
+                if event ~= "UNIT_HAPPINESS" or unit == "pet" then AB:UpdateHappiness() end
+                return
+            end
             if event == "SPELL_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_USABLE"
                 or event == "BAG_UPDATE_COOLDOWN" then
                 AB:GreyAll()

@@ -130,6 +130,7 @@ function B:EnsureEvents()
         pcall(self.events.RegisterEvent, self.events, event)
     end
     self.events:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
+    self.client.onManageEnd = function() self:EndBankManagement() end
 end
 
 function B:Claim()
@@ -549,7 +550,27 @@ end
 
 function B:ShowBankManagement()
     if self.bankWindow then self.bankWindow.frame:Hide() end
+    local info = self.client.BankTabs and self.client:BankTabs()
+    self.manageBought = info and info.bought
     self.client:ShowBankManagement(true)
+end
+
+-- Back from Blizzard's bank window: it goes invisible again and the Tempus bank window returns.
+function B:EndBankManagement()
+    if not self.client.managingBank then return end
+    self.client:ShowBankManagement(false)
+    self.manageBought = nil
+    if not self.bankOpen then return end
+    self.bankWindow.frame:Show()
+    self:Refresh(self.bankStorage)
+    self:WaitForBankSlots()
+end
+
+-- A tab bought in Blizzard's window ends the visit, so the new tab shows up in the Tempus window.
+function B:CheckTabPurchase()
+    if not (self.client.managingBank and self.manageBought) then return end
+    local info = self.client.BankTabs and self.client:BankTabs()
+    if info and info.bought > self.manageBought then self:EndBankManagement() end
 end
 
 -- Right after the bank opens, the game may still report 0 slots for the bank tabs while it
@@ -578,6 +599,7 @@ function B:OnEvent(event)
     if event == "BANKFRAME_OPENED" then
         self.viewing = nil
         self.bankOpen = true
+        self.client.managingBank, self.manageBought = false, nil
         self.client:SuppressBank()
         if self.bankStorage == "REAGENT" and not self.client:IsReagentAvailable() then self.bankStorage = "BANK" end
         self.openedCarriedForBank = not self.carriedWindow.frame:IsShown()
@@ -596,6 +618,7 @@ function B:OnEvent(event)
         self.openedCarriedForBank = nil
         self.snapshots.BANK, self.snapshots.REAGENT = nil, nil
     elseif event == "BAG_UPDATE_DELAYED" then
+        self:CheckTabPurchase()
         self:Refresh("CARRIED")
         if self.bankWindow.frame:IsShown() then self:Refresh(self.bankStorage) end
     elseif event == "PLAYER_MONEY" or event == "CURRENCY_DISPLAY_UPDATE" then
@@ -610,6 +633,7 @@ function B:OnEvent(event)
         if self.carriedWindow and self.carriedWindow.frame:IsShown() then self:Refresh("CARRIED") end
     elseif event == "BAG_CONTAINER_UPDATE" or event == "BANK_TABS_CHANGED" or event == "BANK_TAB_SETTINGS_UPDATED"
         or event == "PLAYER_BANK_TABS_CHANGED" then
+        self:CheckTabPurchase()
         if self.bankOpen and self.bankWindow.frame:IsShown() then self:Refresh(self.bankStorage) end
     elseif event == "PLAYERBANKSLOTS_CHANGED" then
         if self.bankWindow.frame:IsShown() then self:Refresh("BANK") end

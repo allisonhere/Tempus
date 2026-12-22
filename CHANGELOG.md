@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.3
+
+### Fixed
+- **Bank window after buying a tab.** The Tempus bank window stayed hidden once you had gone to Blizzard's bank window to buy a tab. It now comes back, showing the new tab, as soon as the purchase goes through, and also when you close Blizzard's bank window yourself.
+
 ## 2.27.2
 
 ### Changed

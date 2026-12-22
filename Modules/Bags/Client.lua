@@ -712,6 +712,13 @@ function Client:ShowBankManagement(show)
     self.managingBank = show and true or false
     self:GhostBank(not show)
     if show then
+        -- Closing Blizzard's window by hand hands the bank back to Tempus.
+        if not self.bankHideHooked and type(bank.HookScript) == "function" then
+            self.bankHideHooked = true
+            bank:HookScript("OnHide", function()
+                if self.managingBank and self.onManageEnd then self.onManageEnd() end
+            end)
+        end
         if env.ShowUIPanel then env.ShowUIPanel(bank) else bank:Show() end
     end
     return true

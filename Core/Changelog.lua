@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.27.3", sections = {
+        { title = "Fixed", items = {
+            { 0, "|cffffffffBank tabs.|r After you buy a tab in Blizzard’s bank window, Tempus shows all your bank tabs again as soon as the new slots are ready. This also works when the slots arrive late." },
+        } },
+    } },
     { version = "2.27.2", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffGear Report is copy and paste.|r |cffffffffShare my gear data|r used to whisper the report to a character that had to be online at the same moment, so most reports never arrived. It now opens the report as text, with a link beside it: copy the report, open the link, and paste it into a new issue on the Tempus GitHub page. Nothing is sent from the game, the report holds no character, realm or account name, and a report an older version left waiting to be whispered is dropped." },

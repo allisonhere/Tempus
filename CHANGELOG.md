@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.3
+
+### Fixed
+- **Bank tabs.** After you buy a tab in Blizzard’s bank window, Tempus shows all your bank tabs again as soon as the new slots are ready. This also works when the slots arrive late.
+
 ## 2.27.2
 
 ### Changed

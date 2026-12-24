@@ -62,6 +62,8 @@ Modules\Minimap\Pages.lua
 Modules\Nodes\Nodes.lua
 Modules\Nodes\Pages.lua
 Modules\Waypoints\Waypoints.lua
+Modules\Waypoints\Cities.lua
+Modules\Waypoints\Navigator.lua
 Modules\Waypoints\Pages.lua
 
 Modules\FlightTimer\FlightTimer.lua

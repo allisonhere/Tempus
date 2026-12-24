@@ -792,6 +792,7 @@ local HELP = {
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
     { "gear", "open Gear Advisor, the best gear deals from your last auction scan (works anywhere; also /tempus upgrades)" },
     { "judge [party|raid|guild] <item>", "score an item for your build, or ask your group how much it helps each member (also: judge alts)" },
+    { "city [destination]", "open City Navigator or find a destination in the current capital" },
     { "prof [profession] [skill]", "the Professions page of this window: a leveling plan, guide, recipes and shopping list for each profession" },
     { "swing", "repeat the last fight's swing summary" },
     { "copychat", "open the chat log to read and copy chat (also: selectchat)" },
@@ -823,7 +824,9 @@ local fullMsg
 SlashCmdList.TEMPUS = function(msg)
     fullMsg = msg
     msg = (msg or ""):lower():match("^%s*(%S*)")
-    if msg == "lock" then
+    if msg == "city" and T.Waypoints then
+        T.Waypoints:CityCommand(fullMsg:match("^%s*%S+%s*(.*)") or "")
+    elseif msg == "lock" then
         T.db.locked = true; T:ApplySettings(); T:Print("frames locked.")
     elseif msg == "unlock" or msg == "move" then
         T.db.locked = false; T:ApplySettings(); T:Print("frames unlocked. Drag the labeled handles or use the arrow panel to nudge frames, then |cff%s/tempus lock|r.", T.accentHex)

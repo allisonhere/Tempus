@@ -199,3 +199,68 @@ do
     CreateFrame, UI.Style.Text = create, text
     print("PASS: the map note stays clear of the coordinates, goes away, and stops after first use")
 end
+
+-- Use the actual destination menus and pin drawing code for a city visit.
+local cityPage, opened, buttons, chooseCity, pick, rows
+UI.RegisterPage = function(_, section, def) assert(section == "minimap"); cityPage = def end
+UI.Options = { Open = function(_, key) opened = key end }
+UI.UI = { W = {
+    Button = function(label, fn) buttons[label] = fn end,
+    Dropdown = function(_, options, _, set) assert(#options == 7); chooseCity = set end,
+}, OpenMenu = function(_, items, fn) rows, pick = items, fn end }
+assert(loadfile("Modules/Waypoints/Cities.lua"))("Tempus", UI)
+assert(loadfile("Modules/Waypoints/Navigator.lua"))("Tempus", UI)
+local total = 0
+for id = 1453, 1458 do
+    local city = assert(Way.cities[id])
+    for _, group in ipairs({"services", "classes", "professions"}) do
+        assert(#city[group] > 0)
+        for _, row in ipairs(city[group]) do
+            assert(#row[1] > 0 and #row[2] > 0 and row[3] > 0 and row[3] < 100 and row[4] > 0 and row[4] < 100)
+            total = total + 1
+        end
+    end
+end
+local map, px, py = 1454, 0.5, 0.62
+C_Map.GetUserWaypoint = function() end
+C_Map.GetBestMapForUnit = function() return map end
+C_Map.GetMapInfo = function(id) return Way.cities[id] end
+C_Map.GetPlayerMapPosition = function() return {GetXY = function() return px,py end} end
+WorldMapFrame.IsShown = function() return true end
+WorldMapFrame.GetMapID = function() return map end
+GetTime = function() return 1.25 end
+Way.db = { cityTrail = true }
+SlashCmdList.TEMPUSCITY("hunter")
+local target = Way.db.target
+assert(target.map == 1454 and target.label == "Hunter" and target.city)
+assert(Way.world.trail[1].shown and Way.mini.trail[1].shown)
+local first = Way.mini.trail[1]
+Way.db.cityTrail = false
+Way:Update()
+assert(not first.shown and not Way.world.trail[1].shown and Way.mini.shown)
+Way.db.cityTrail = true
+Way:Update()
+assert(Way.mini.trail[1] == first and first.shown)
+px,py = target.x,target.y
+Way:Update()
+assert(not first.shown and not Way.world.trail[1].shown)
+Way:CityCommand("alchemy")
+assert(opened == "citynavigator" and Way.db.target == target)
+buttons = {}
+cityPage.build({ Section = function() end, Add = function() end, Check = function() end })
+chooseCity(1453)
+buttons["City services"]({})
+assert(rows[1][2]:find("Auction House"))
+pick(1)
+assert(Way.db.target.map == 1453 and not first.shown)
+buttons["Profession trainers"]({})
+assert(rows[1][2]:find("Alchemy"))
+buttons["Class and pet trainers"]({})
+assert(rows[1][2]:find("Demon"))
+Way:CityCommand("bank")
+assert(Way.db.target.label == "Bank" and Way.db.target.map == map and first.shown)
+Way:Command("50 40 Ordinary")
+assert(not first.shown and not Way.world.trail[1].shown)
+Way:CityCommand("clear")
+assert(not Way.db.target)
+print("PASS: city navigation and glowing trails for " .. total .. " destinations")

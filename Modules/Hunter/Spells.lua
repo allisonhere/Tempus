@@ -1,4 +1,4 @@
--- Tempus UI: hunter spell groups (traps, tracking) and how they are found in the spellbook.
+-- Tempus UI: hunter spell groups (traps, tracking, aspects) and how they are found in the spellbook.
 local _, T = ...
 
 local H = {}
@@ -10,6 +10,12 @@ H.GROUPS = {
     traps = { label = "Traps", spells = {
         { "Immolation Trap", 13795 }, { "Freezing Trap", 1499 }, { "Frost Trap", 13809 },
         { "Explosive Trap", 13813 }, { "Snake Trap", 34600 },
+    } },
+    aspects = { label = "Aspects", spells = {
+        { "Aspect of the Hawk", 13165 }, { "Aspect of the Monkey", 13163 },
+        { "Aspect of the Falcon", 469145 }, { "Aspect of the Viper", 415423 },
+        { "Aspect of the Cheetah", 5118 }, { "Aspect of the Pack", 13159 },
+        { "Aspect of the Beast", 13161 }, { "Aspect of the Wild", 20043 },
     } },
     tracking = { label = "Tracking", spells = {
         { "Track Beasts", 1494 }, { "Track Humanoids", 19883 }, { "Track Undead", 19884 }, { "Track Hidden", 19885 },

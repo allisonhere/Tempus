@@ -15,7 +15,7 @@ Forever hides health, auras and range from addons during combat. Tempus is writt
 - **Aggro meter.** On any Class page, enable the shared meter to see your threat and your pet’s against the selected enemy. The bars turn amber at 65% and red at 90%. Unlock the UI to move the meter.
 - **Class supplies.** Pick one item to count on the Info Bar and choose when its count turns amber. Druids can track seeds, berries or thornroot, Paladins symbols, Priests candles, Rogues powders, Shamans Ankhs or Fish Oil, and Warriors rage potions. Each counter starts off and counts only the selected item in your bags.
 - **Class settings.** Hunters can show ammo on the Info Bar and add a happiness icon to the pet frame. Warlocks get a Soul Shard count and a missing Healthstone reminder. Mages can track teleport and portal runes.
-- **Hunter bars.** Hunters get a trap button and a tracking button that each open a row of the spells they know, working in combat, plus optional low-ammo and missing-pet reminders.
+- **Hunter bars.** Traps, Tracking and Aspects each have a button that opens a row of learned spells, even in combat. The Aspects button shows your active Aspect when available. Adjust each row under Combat > Hunter, or unlock the UI to move it. Hunters can also enable low-ammo and missing-pet reminders.
 - **Cooldown and debuff timelines.** Show your cooldowns, or your own debuffs on the target, as icons that fall down a themed timeline toward the moment they are ready or run out. Background, fade, columns and size are adjustable, with a live preview in settings.
 - **Action bars** with fading, hotkeys and range colouring. Hunters get a movable pet happiness icon.
 

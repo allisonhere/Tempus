@@ -37,7 +37,7 @@ end
 local T = {
     db = { locked = true, databar = {}, unitframes = { units = { pet = {} } } },
     Style = { StatusBar = newWidget, Text = newWidget },
-    Movers = { Register = function(_, _, opts) moverPage = opts.page end, ApplyPoint = noop },
+    Movers = { Register = function(_, _, opts) moverPage = opts.page end, ApplyPoint = function(frame, cfg) frame.anchor = cfg.point end },
     NewModule = function(_, key, def) assert(key == "aggrometer"); module = def end,
     RegisterPage = function(_, section, def)
         assert(section == "class")
@@ -146,3 +146,12 @@ assert(not meter.shown)
 combat, attackable, pvp, T.db.aggrometer.enabled = false, true, false, false
 module.OnSettings()
 assert(not meter.shown)
+
+-- Login calls OnEnable without OnSettings. A saved meter must be anchored immediately.
+T.db.aggrometer = { enabled = true, width = 180, point = { "CENTER", "UIParent", "CENTER", 325, -107 } }
+function UnitClass() return "Hunter", "HUNTER" end
+attackable, pet, dead, pvp = true, true, false, false
+module.OnEnable()
+events:OnEvent("PLAYER_ENTERING_WORLD")
+assert(meter.anchor == T.db.aggrometer.point, "restore the saved position on reload")
+assert(moverPage == "hunter" and meter.shown and meter.pet.shown)

@@ -123,6 +123,7 @@ T:NewModule("aggrometer", {
         threatCurve = ok and curve or nil
         frame = CreateFrame("Frame", "TempusAggroMeter", UIParent)
         frame:SetSize(T.db.aggrometer.width, ROW_HEIGHT)
+        T.Movers.ApplyPoint(frame, T.db.aggrometer)
         frame.player = CreateRow(frame, "You", 0)
         frame.pet = CreateRow(frame, "Pet", -(ROW_HEIGHT + ROW_GAP))
         local _, class = UnitClass("player")

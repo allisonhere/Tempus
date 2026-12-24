@@ -109,12 +109,20 @@ end
 
 function Ch.Forget(key)
     Store()[key] = nil
+    local alts = T.GearAdvisor and T.GearAdvisor.Alts
+    if alts then alts.Forget(key) end
     Ch.dirty = true
 end
 
 function Ch.ForgetAllExcept(keep)
+    local alts = T.GearAdvisor and T.GearAdvisor.Alts
     for key in pairs(Store()) do
         if key ~= keep then Store()[key] = nil end
+    end
+    if alts then
+        for key in pairs(TempusDB.altGear or {}) do
+            if key ~= keep then alts.Forget(key) end
+        end
     end
     Ch.dirty = true
 end

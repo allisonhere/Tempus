@@ -1152,8 +1152,11 @@ local function Attach(unit)
     if f.unit and NP.byUnit[f.unit] == f then NP.byUnit[f.unit] = nil end
     f.unit = unit
     NP.byUnit[unit] = f
-    f.hostile = IsHostile(unit)
-    f.nameOnly = not f.hostile and NP.db.friendlyNameOnly
+    -- World objects (a fishing bobber, anything the interact key picks) have no health or
+    -- casts, so they get their name alone.
+    local object = Bool(UnitIsGameObject, unit)
+    f.hostile = not object and IsHostile(unit)
+    f.nameOnly = object or (not f.hostile and NP.db.friendlyNameOnly)
     NP:Layout(f)
     if C_NamePlateManager and C_NamePlateManager.SetNamePlateSimplified then
         pcall(C_NamePlateManager.SetNamePlateSimplified, unit, false)
@@ -1244,7 +1247,8 @@ local function OnEvent(self, event, unit, _, _, interruptedBy)
         RefreshCast(f)
     elseif event == "UNIT_FACTION" or event == "UNIT_FLAGS" then
         -- Reaction can flip (e.g. a mob turning hostile), which changes the whole plate.
-        if IsHostile(unit) ~= f.hostile then Attach(unit) else UpdateColor(f) end
+        if not Bool(UnitIsGameObject, unit) and IsHostile(unit) ~= f.hostile then Attach(unit)
+        else UpdateColor(f) end
     else
         UpdateName(f)
         UpdateColor(f)

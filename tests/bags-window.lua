@@ -184,6 +184,34 @@ assert(sword.tempusLevel.text == "60" and sword.tempusBoE.text == "BoE", "item l
 assert(not window.buttons["CARRIED:0:3"].tempusUp.shown, "no equipped comparison means no arrow")
 assert(window.buttons["CARRIED:0:2"].tempusNew.shown, "new items are marked")
 
+-- An item that is no upgrade for you but would be for another of your characters gets the same arrow in blue.
+do
+    local function Redo()
+        snapshot = I.Snapshot("CARRIED", locations, function(l) return data[I.Key(l)] end)
+        RenderMode("GRID", { sort = true })
+    end
+    local helm = window.buttons["CARRIED:0:3"]
+    assert(not helm.tempusAltUp.shown and not sword.tempusAltUp.shown, "no blue arrow without saved characters")
+    local best = { ["item:3"] = 6.2, ["item:4"] = 3 }
+    T.GearAdvisor = { Alts = { Enabled = function() return true end, Best = function(link) return best[link] end } }
+    data["CARRIED:0:3"].link = "item:3"
+    Redo()
+    helm = window.buttons["CARRIED:0:3"]
+    assert(helm.tempusAltUp.shown and not helm.tempusUp.shown and helm.tempusMark.text == "", "better for an alt: the blue arrow")
+    data["CARRIED:0:3"].bound = true
+    Redo()
+    assert(not window.buttons["CARRIED:0:3"].tempusAltUp.shown, "a bound copy cannot be handed on")
+    data["CARRIED:0:3"].bound, data["CARRIED:0:3"].bindType = nil, 1
+    Redo()
+    assert(not window.buttons["CARRIED:0:3"].tempusAltUp.shown, "nor one that binds when picked up")
+    data["CARRIED:0:3"].bindType = nil
+    T.GearAdvisor.Alts.Enabled = function() return false end
+    Redo()
+    assert(not window.buttons["CARRIED:0:3"].tempusAltUp.shown, "off means off")
+    T.GearAdvisor, data["CARRIED:0:3"].link = nil, nil
+    Redo()
+end
+
 -- Section fold from the header, tag overlay, bag highlight and chips.
 window.headers[1].scripts.OnClick(window.headers[1])
 assert(calls.ToggleSection and calls.ToggleSection[1] == window.headers[1].sectionKey, "header click folds its section")

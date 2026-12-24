@@ -199,6 +199,18 @@ local function Decorate(self, button, withCooldown)
     button.tempusUp:SetPoint("TOPRIGHT", -1, -1)
     local atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bags-greenarrow")
     if atlas then button.tempusUp:SetAtlas("bags-greenarrow") else button.tempusUp:SetColorTexture(0.3, 0.9, 0.4, 1) end
+    -- The same arrow in blue: this is no upgrade for you, but one for another of your characters.
+    button.tempusAltUp = button:CreateTexture(nil, "OVERLAY", nil, 5)
+    button.tempusAltUp:SetSize(10, 10)
+    button.tempusAltUp:SetPoint("TOPRIGHT", -1, -1)
+    if atlas then
+        button.tempusAltUp:SetAtlas("bags-greenarrow")
+        if button.tempusAltUp.SetDesaturated then button.tempusAltUp:SetDesaturated(true) end
+        button.tempusAltUp:SetVertexColor(0.45, 0.75, 1)
+    else
+        button.tempusAltUp:SetColorTexture(0.45, 0.75, 1, 1)
+    end
+    button.tempusAltUp:Hide()
     button.tempusLevel = Label(button, "", 10)
     button.tempusLevel:SetPoint("BOTTOMLEFT", 2, 2)
     button.tempusBoE = Label(button, "", 8, { 0.35, 0.9, 0.5 })
@@ -309,6 +321,14 @@ function Window:IsUpgrade(record)
     return worn ~= false and record.itemLevel > worn
 end
 
+-- A copy that could be handed on and would improve another of your characters. A copy that is already bound,
+-- or binds when picked up, cannot go anywhere.
+function Window:IsAltUpgrade(record)
+    local alts = T.GearAdvisor and T.GearAdvisor.Alts
+    if not (alts and alts.Enabled() and record.link) or record.bound or record.bindType == 1 or record.bindType == 4 then return false end
+    return alts.Best(record.link) ~= nil
+end
+
 function Window:UpdateCooldown(button, record)
     local cooldown = button.tempusCooldown
     if not cooldown then return end
@@ -382,8 +402,10 @@ function Window:StyleButton(button, record, size)
     local upgrade = db.showUpgrades and gear and not record.readonly and self:IsUpgrade(record)
     button.tempusNew:SetShown(db.showNew and record.isNew)
     button.tempusUp:SetShown(upgrade and true or false)
+    local altUpgrade = db.showUpgrades and gear and not record.readonly and not upgrade and self:IsAltUpgrade(record)
+    button.tempusAltUp:SetShown(altUpgrade and true or false)
     local mark = record.quest and "!" or (record.quality == 0 and not record.hasNoValue and "$" or "")
-    button.tempusMark:SetText(upgrade and "" or mark)
+    button.tempusMark:SetText((upgrade or altUpgrade) and "" or mark)
 
     local levelText = ""
     if db.showItemLevel and gear and record.itemLevel then levelText = tostring(record.itemLevel) end

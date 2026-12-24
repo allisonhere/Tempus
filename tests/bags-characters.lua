@@ -50,7 +50,17 @@ assert(lines[2].right == "Bags 3  Bank 20", lines[2].right)
 assert(#Ch.CountLines(200, "Mia - Realm", 8) == 0, "only in your own bags")
 assert(#Ch.CountLines(100, "Zed - Realm", 1) == 1, "limit")
 
--- Forget.
+-- Forget. Saved gear (Gear Advisor's alts) goes with the character.
+local forgot = {}
+T.GearAdvisor = { Alts = { Forget = function(key) forgot[key] = true end } }
+TempusDB.altGear = { ["Mia - Realm"] = {}, ["Zed - Realm"] = {} }
+Ch.ForgetAllExcept("Zed - Realm")
+assert(forgot["Mia - Realm"] and not forgot["Zed - Realm"], "other characters' saved gear is forgotten with them")
+T.GearAdvisor.Alts.Forget = function(key) forgot.single = key end
+Ch.Forget("Zed - Realm")
+assert(forgot.single == "Zed - Realm", "forgetting one character forgets its saved gear")
+Ch.Capture("Zed - Realm", { name = "Zed", realm = "Realm", class = "PRIEST", money = 1, time = 1 }, "CARRIED", I.Snapshot("CARRIED", {}, function() end))
+T.GearAdvisor = nil
 Ch.ForgetAllExcept("Zed - Realm")
 assert(#Ch.List() == 1 and #Ch.CountLines(100, "Zed - Realm", 8) == 0, "forgotten characters leave the counts")
 assert(Ch.Age(30) == "just now" and Ch.Age(7200) == "2 hr ago")

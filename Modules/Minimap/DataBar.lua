@@ -17,6 +17,11 @@ DB.defaults = {
     count = 5,
     time24 = true,
     speedUnit = "KMH",
+    showSoulShards = true,
+    showAmmo = true,
+    showMageRunes = true,
+    showHealthstoneReminder = true,
+    healthstoneOutOfCombat = true,
     point = { "BOTTOM", "UIParent", "BOTTOM", 0, 10 },
 }
 
@@ -400,6 +405,77 @@ Add("ammo", "Ammo", {
     end,
 })
 
+local SOUL_SHARD_ITEM_ID = 6265
+local TELEPORT_RUNE, PORTAL_RUNE = 17031, 17032
+local LOW_MAGE_RUNES = 2
+local HEALTHSTONE_SPELLS = { 6201, 6202, 5699, 11729, 11730 }
+local HEALTHSTONE_ITEMS = {
+    5512, 5511, 5509, 5510, 9421,
+    19004, 19005, 19006, 19007, 19008, 19009, 19010, 19011, 19012, 19013,
+}
+local HEALTHSTONE_EVENTS = {
+    BAG_UPDATE_DELAYED = true, SPELLS_CHANGED = true,
+    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, PLAYER_ENTERING_WORLD = true,
+}
+
+local function CarriedCount(itemID)
+    local countItem = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local ok, count = pcall(countItem, itemID)
+    if ok and T.Num(count) then return count end
+end
+
+local function CountText(count, lowAt)
+    local color = count and lowAt and count < lowAt and "ffbf62" or T.accentHex
+    return ("|cff%s%s|r"):format(color, count or "—")
+end
+
+local classReadouts = {
+    HUNTER = DB.texts.ammo,
+    WARLOCK = {
+        setting = "showSoulShards",
+        events = { "BAG_UPDATE_DELAYED" },
+        text = function() return "Shards " .. CountText(CarriedCount(SOUL_SHARD_ITEM_ID)) end,
+        tooltip = function(tt)
+            tt:AddLine("Soul Shards", 1, 1, 1)
+            tt:AddDoubleLine("Carried", CarriedCount(SOUL_SHARD_ITEM_ID) or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+        end,
+    },
+    MAGE = {
+        setting = "showMageRunes",
+        events = { "BAG_UPDATE_DELAYED" },
+        text = function()
+            return ("Runes %s / %s"):format(CountText(CarriedCount(TELEPORT_RUNE), LOW_MAGE_RUNES),
+                CountText(CarriedCount(PORTAL_RUNE), LOW_MAGE_RUNES))
+        end,
+        tooltip = function(tt)
+            tt:AddLine("Mage runes", 1, 1, 1)
+            tt:AddDoubleLine("Rune of Teleportation", CarriedCount(TELEPORT_RUNE) or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+            tt:AddDoubleLine("Rune of Portals", CarriedCount(PORTAL_RUNE) or "—", 0.7, 0.75, 0.8, 1, 1, 1)
+        end,
+    },
+}
+
+local function NeedsHealthstone()
+    local knownSpell = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell or IsSpellKnown
+    local learned = false
+    for _, spellID in ipairs(HEALTHSTONE_SPELLS) do
+        local ok, known = pcall(knownSpell, spellID)
+        if ok and not T.issecret(known) and known then learned = true break end
+    end
+    if not learned then return false end
+    for _, itemID in ipairs(HEALTHSTONE_ITEMS) do
+        local count = CarriedCount(itemID)
+        if count == nil or count > 0 then return false end
+    end
+    return true
+end
+
+local function UpdateHealthstone()
+    local db = DB.db
+    DB.healthstoneReminder:SetShown(DB.watchHealthstone
+        and (not db.healthstoneOutOfCombat or not InCombatLockdown()) and NeedsHealthstone())
+end
+
 function DB:TextList()
     local list = { { "NONE", "Empty" } }
     for key, def in pairs(DB.texts) do list[#list + 1] = { key, def.label } end
@@ -411,14 +487,14 @@ end
 -- Bar
 ----------------------------------------------------------------------------------------
 local function UpdateSlot(slot)
-    local def = DB.texts[slot.key]
+    local def = slot.def
     if not def then slot.text:SetText("") return end
     local ok, text = pcall(def.text)
     slot.text:SetText(ok and text or "")
 end
 
 local function SlotEnter(slot)
-    local def = DB.texts[slot.key]
+    local def = slot.def
     if not def or not def.tooltip then return end
     GameTooltip:SetOwner(slot, "ANCHOR_TOP", 0, 4)
     GameTooltip:ClearLines()
@@ -431,7 +507,7 @@ end
 -- untainted, so a slot whose text def names a Blizzard button in `secure` is covered by a secure
 -- overlay that clicks that button. Secure attributes cannot change in combat, so they wait for it to end.
 local function ApplySecure(slot)
-    local def = DB.texts[slot.key]
+    local def = slot.def
     local name = def and def.secure
     local secured = name and _G[name] and true or false
     slot.click.secured = secured
@@ -458,13 +534,13 @@ local function CreateSlot(i)
     click:SetScript("OnEnter", function() SlotEnter(slot) end)
     click:SetScript("OnLeave", function() GameTooltip:Hide() end)
     click:HookScript("PostClick", function(self, button)
-        local def = DB.texts[slot.key]
+        local def = slot.def
         if def and def.click and not self.secured then pcall(def.click, button) end
         UpdateSlot(slot)
     end)
     slot.elapsed = 0
     slot:SetScript("OnUpdate", T:Wrap("infobar.slots", function(self, elapsed)
-        local def = DB.texts[self.key]
+        local def = self.def
         if not def or not def.interval then return end
         self.elapsed = self.elapsed + elapsed
         if self.elapsed >= def.interval then
@@ -485,9 +561,9 @@ local function Layout()
     if not db.enabled then return end
     bar:SetSize(db.width, db.height)
     T.Movers.ApplyPoint(bar, db)
-    local n = math.max(1, math.min(db.count, 8))
+    local n = DB.visibleCount
     local w = db.width / n
-    for i = 1, 8 do
+    for i = 1, 9 do
         local slot = DB.slots[i]
         if i <= n then
             slot:ClearAllPoints()
@@ -504,10 +580,22 @@ end
 local function Texts()
     local db = DB.db
     local n = math.max(1, math.min(db.count, 8))
-    local w = db.width / n
-    for i = 1, n do
+    local _, class = UnitClass("player")
+    local readout = classReadouts[class]
+    if class == "HUNTER" then
+        if not db.showAmmo then readout = nil end
+        for i = 1, n do
+            if db.slots[i] == "ammo" then readout = nil end
+        end
+    elseif readout and not db[readout.setting] then
+        readout = nil
+    end
+    DB.visibleCount = n + (readout and 1 or 0)
+    local w = db.width / DB.visibleCount
+    for i = 1, DB.visibleCount do
         local slot = DB.slots[i]
-        slot.key = db.slots[i] or "NONE"
+        slot.key = i <= n and db.slots[i] or "NONE"
+        slot.def = i > n and readout or DB.texts[slot.key]
         slot.sep:SetShown(i > 1)
         S.ApplyFont(slot.text, db.fontSize, nil, "NONE")
         slot.text:SetWidth(w - 6)
@@ -515,15 +603,26 @@ local function Texts()
     end
     -- Event-driven texts refresh on their events.
     DB.events:UnregisterAllEvents()
-    for i = 1, n do
-        local def = DB.texts[DB.slots[i].key]
+    for i = 1, DB.visibleCount do
+        local def = DB.slots[i].def
         for _, e in ipairs(def and def.events or {}) do pcall(DB.events.RegisterEvent, DB.events, e) end
     end
     DB.events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    if DB.watchHealthstone then
+        for event in pairs(HEALTHSTONE_EVENTS) do DB.events:RegisterEvent(event) end
+    end
 end
 
 function DB:Refresh()
-    if DB.db.enabled then Texts() end
+    local _, class = UnitClass("player")
+    DB.watchHealthstone = DB.db.enabled and class == "WARLOCK" and DB.db.showHealthstoneReminder
+    UpdateHealthstone()
+    if DB.db.enabled then
+        Texts()
+    else
+        DB.visibleCount = 0
+        DB.events:UnregisterAllEvents()
+    end
     T:RunOOC(Layout, "databar.layout")
 end
 
@@ -539,10 +638,15 @@ T:NewModule("databar", {
         bar:SetFrameStrata("LOW")
         S.Backdrop(bar)
         DB.bar = bar
+        local reminder = S.Text(bar, 11, { 1, 0.75, 0.38 }, "OUTLINE")
+        reminder:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", -4, 4)
+        reminder:SetText("Missing Healthstone")
+        DB.healthstoneReminder = reminder
         DB.events = CreateFrame("Frame")
-        for i = 1, 8 do CreateSlot(i) end
-        DB.events:SetScript("OnEvent", function()
-            for i = 1, math.min(DB.db.count, 8) do if DB.slots[i] then UpdateSlot(DB.slots[i]) end end
+        for i = 1, 9 do CreateSlot(i) end
+        DB.events:SetScript("OnEvent", function(_, event)
+            for i = 1, DB.visibleCount do UpdateSlot(DB.slots[i]) end
+            if DB.watchHealthstone and HEALTHSTONE_EVENTS[event] then UpdateHealthstone() end
         end)
         T.Movers:Register(bar, {
             label = "Info Bar", page = "databar", secure = true,

@@ -1106,7 +1106,7 @@ function M.BuildDetail(p, scroll)
     d.hint = S.Text(d, 11, S.C.muted)
     d.hint:SetPoint("TOPLEFT", 0, 0)
     d.hint:SetWidth(W)
-    d.hint:SetText("Hover an item to see exactly what changes.")
+    d.hint:SetText("Hover an item to see exactly what changes. Click it to keep it here, then use its button.")
     return d
 end
 
@@ -1433,16 +1433,27 @@ function M:BuildUpgradePanel()
         r.price:SetPoint("RIGHT", -4, 0)
         r.price:SetJustifyH("RIGHT")
         r.price:SetWidth(96)
+        -- Hovering previews an item. Clicking one keeps it selected, so the mouse can leave the row (and cross
+        -- others on the way to the Find button) without the pane changing; click it again to let go.
         r:SetScript("OnEnter", function(b)
             if b.header or not b.entry then return end
             b.hl:Show()
+            if M.pinnedKey then return end
             M:ShowDetail(b.entry)
             for _, other in ipairs(p.rows) do other.sel:SetShown(other == b) end
         end)
-        r:SetScript("OnLeave", function(b) b.hl:Hide() end)
+        r:SetScript("OnLeave", function(b) b.hl:SetShown(M.PinnedRow(b)) end)
         r:SetScript("OnClick", function(b)
             if b.link and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
                 ChatEdit_InsertLink(b.link)
+                return
+            end
+            if b.header or not b.entry then return end
+            M.pinnedKey = (M.pinnedKey ~= b.entry.key) and b.entry.key or nil
+            M:ShowDetail(b.entry)
+            for _, other in ipairs(p.rows) do
+                other.sel:SetShown(other == b)
+                other.hl:SetShown(M.PinnedRow(other) or other == b)
             end
         end)
         r:Hide()
@@ -1461,6 +1472,7 @@ function M:BuildUpgradePanel()
     p:SetScript("OnShow", function(f)
         f:RegisterEvent("ITEM_DATA_LOAD_RESULT")
         pcall(f.RegisterEvent, f, "BAG_UPDATE_DELAYED")
+        M:ApplyPanelStrata()
         f.filterSig = M.FilterSignature()
         f.fade = 0
         f:SetAlpha(0)
@@ -1468,6 +1480,7 @@ function M:BuildUpgradePanel()
         M:RefreshUpgrades()
     end)
     p:SetScript("OnHide", function(f)
+        M.pinnedKey, M.panelFront = nil, false
         f:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
         pcall(f.UnregisterEvent, f, "BAG_UPDATE_DELAYED")
     end)
@@ -1475,6 +1488,7 @@ function M:BuildUpgradePanel()
     -- stored when you press Search), so while the list is open, look for a change twice a second.
     local waited = 0
     p:SetScript("OnUpdate", function(f, elapsed)
+        M:TrackFront(f)
         if f.fade then            -- a short fade-in when the window opens
             f.fade = math.min(1, f.fade + (elapsed or 0) / 0.18)
             f:SetAlpha(f.fade)
@@ -1601,6 +1615,7 @@ function M:RefreshUpgrades()
                 r.meter:Hide()
             end
             r.sel:SetShown(M.detailEntry ~= nil and M.detailEntry.key == e.key)
+            r.hl:SetShown(M.PinnedRow(r))
             r.name:SetTextColor(S.C.text[1], S.C.text[2], S.C.text[3])
             r.itemID, r.entry = e.id, e
             local name, link, _, _, _, _, _, _, _, icon = (C_Item and C_Item.GetItemInfo or GetItemInfo)(e.id)
@@ -1621,6 +1636,7 @@ function M:RefreshUpgrades()
     if self.detailEntry then
         for _, e in ipairs(layout) do if e.key and e.key == self.detailEntry.key then sel = e break end end
     end
+    if not sel then self.pinnedKey = nil end          -- the kept item left the list
     self:ShowDetail(sel)
     p.content:SetHeight(math.max(1, #layout * ROW_H))
     local max = math.max(0, #layout * ROW_H - VISIBLE * ROW_H)
@@ -1729,6 +1745,55 @@ function M:FindAtAuctionHouse(name)
     return ok and true or false
 end
 
+-- True for the row holding the item the player clicked to keep selected.
+function M.PinnedRow(row)
+    return M.pinnedKey ~= nil and row.entry and row.entry.key == M.pinnedKey or false
+end
+
+-- The window sits above everything (it opens from the settings window too). Beside the auction house it
+-- drops one layer below the auction house instead, so the auction house and its dialogs (the buy
+-- confirmation) cover it where they overlap, until you click the window: then it comes to the front, and it
+-- goes back under when you click the auction house or its buy confirmation opens.
+local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+function M:ApplyPanelStrata()
+    local p = self.upgradePanel
+    if not p then return end
+    local ah = AuctionHouseFrame
+    local strata = "FULLSCREEN"
+    if not self.panelFront and ah and ah.IsShown and ah:IsShown() and ah.GetFrameStrata then
+        local at = ah:GetFrameStrata()
+        for i = 2, #STRATA do
+            if STRATA[i] == at then strata = STRATA[i - 1] end
+        end
+    end
+    p:SetFrameStrata(strata)
+    if p.SetToplevel then p:SetToplevel(strata == "FULLSCREEN") end
+end
+
+-- Called every frame while the window is open: a mouse press on the window brings it to the front, a press on
+-- the auction house (or its buy confirmation opening) puts it back under. Frames that eat clicks (rows,
+-- buttons) never tell the window, so this watches the mouse itself.
+function M:TrackFront(p)
+    local ah = AuctionHouseFrame
+    if not (ah and ah.IsShown and ah:IsShown()) then return end
+    local buying = ah.BuyDialog and ah.BuyDialog.IsShown and ah.BuyDialog:IsShown()
+    if self.panelFront and buying then
+        self.panelFront = false
+        self:ApplyPanelStrata()
+        return
+    end
+    if not (IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))) then return end
+    local onPanel = p:IsMouseOver()
+    if onPanel and not self.panelFront and not buying then
+        self.panelFront = true
+        self:ApplyPanelStrata()
+        if p.Raise then p:Raise() end
+    elseif not onPanel and self.panelFront and ah.IsMouseOver and ah:IsMouseOver() then
+        self.panelFront = false
+        self:ApplyPanelStrata()
+    end
+end
+
 function M:HideUpgrades()
     if self.upgradePanel then self.upgradePanel:Hide() end
 end
@@ -1750,11 +1815,24 @@ function M:ToggleUpgrades()
     local p = self:BuildUpgradePanel()
     if p:IsShown() then p:Hide() return end
     self:PlaceUpgradePanel(p)
+    self:ApplyPanelStrata()
+    self:HookAuctionHouse()
     p:Show()
     if p.Raise then p:Raise() end
 end
 
+-- The layer follows the auction house opening and closing.
+function M:HookAuctionHouse()
+    local ah = AuctionHouseFrame
+    if self.hookedAH == ah or not (ah and ah.HookScript) then return end
+    self.hookedAH = ah
+    local function Apply() M.panelFront = false; M:ApplyPanelStrata() end
+    ah:HookScript("OnShow", Apply)
+    ah:HookScript("OnHide", Apply)
+end
+
 function M:EnsureUpgradeButton(scanButton)
+    self:HookAuctionHouse()
     if self.upgradeButton or not scanButton then return end
     local ok, b = pcall(CreateFrame, "Button", "TempusUpgradesButton", AuctionHouseFrame, "UIPanelButtonTemplate")
     if not (ok and b) then return end

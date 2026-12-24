@@ -40,6 +40,7 @@ Modules\GroupFrames\GroupFrames.lua
 Modules\GroupFrames\Pages.lua
 
 Modules\ActionBars\ActionBars.lua
+Modules\ActionBars\PetHappiness.lua
 Modules\ActionBars\Pages.lua
 
 Modules\Bags\Client.lua
@@ -70,6 +71,11 @@ Modules\Swing\Swing.lua
 Modules\Swing\Pages.lua
 Modules\Ticker\Ticker.lua
 Modules\Ticker\Pages.lua
+Modules\Hunter\Spells.lua
+Modules\Hunter\Comforts.lua
+Modules\Hunter\Bars.lua
+Modules\Hunter\Hunter.lua
+Modules\Hunter\Pages.lua
 Modules\Danger\Danger.lua
 Modules\Danger\Pages.lua
 Modules\DPSTrack\State.lua
@@ -78,6 +84,8 @@ Modules\DPSTrack\Source.lua
 Modules\CombatPulse\State.lua
 Modules\CombatPulse\CombatPulse.lua
 Modules\CombatPulse\Pages.lua
+Modules\AggroMeter\AggroMeter.lua
+Modules\AggroMeter\Pages.lua
 
 Modules\Professions\Planner.lua
 Modules\Professions\Scan.lua
@@ -109,6 +117,7 @@ Modules\GearAdvisor\TalentTabsData.lua
 Modules\GearAdvisor\Confidence.lua
 Modules\GearAdvisor\Judge.lua
 Modules\GearAdvisor\Api.lua
+Modules\GearAdvisor\Alts.lua
 Modules\GearAdvisor\Sources.lua
 Modules\GearAdvisor\Equip.lua
 Modules\GearAdvisor\QuestRewards.lua

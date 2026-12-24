@@ -46,6 +46,7 @@ function CreateFrame(kind, name, parent, template)
 end
 UIParent = Frame("Frame", "UIParent")
 
+function UnitClass() return "Warrior", "WARRIOR" end
 local function Region()
     return { SetWidth = function() end, SetPoint = function() end, SetAllPoints = function() end,
         SetShown = function(self, on) self.shown = on end }
@@ -53,7 +54,7 @@ end
 local module, mover
 local queue, order = {}, {}
 local T = { accentHex = "ffffff", Num = function(v) return type(v) == "number" end,
-    Style = { Tex = Region, Backdrop = function() end, ApplyFont = function(text, size) text.size = size end },
+    Style = { Tex = Region, Text = function() local t = Region(); t.SetText = function() end; return t end, Backdrop = function() end, ApplyFont = function(text, size) text.size = size end },
     Wrap = function(_, _, fn) return fn end,
     NewModule = function(_, _, def) module = def end }
 -- Core's RunOOC: now when out of combat, otherwise once combat ends, one job per key.

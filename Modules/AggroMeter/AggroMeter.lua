@@ -129,7 +129,7 @@ T:NewModule("aggrometer", {
         local _, class = UnitClass("player")
         T.Movers:Register(frame, {
             label = "Aggro meter",
-            page = class == "WARLOCK" and "warlock" or "hunter",
+            page = class:lower(),
             cfg = function() return T.db.aggrometer end,
             enabled = function() return T.db.aggrometer.enabled end,
         })

@@ -75,6 +75,9 @@ C_CurveUtil = { CreateColorCurve = function()
     }
 end }
 
+local data = { NewModule = noop }
+assert(loadfile("Modules/Minimap/DataBar.lua"))("Tempus", data)
+T.DataBar = data.DataBar
 assert(loadfile("Modules/AggroMeter/AggroMeter.lua"))("Tempus", T)
 assert(loadfile("Modules/AggroMeter/Pages.lua"))("Tempus", T)
 T.db.aggrometer = module.defaults
@@ -85,7 +88,7 @@ local function checkClassPage(page, label, expected)
         settings[key] = cfg()
         return {}
     end
-    page.build({ Section = noop, Check = setting, Slider = setting })
+    page.build({ Section = noop, Check = setting, Slider = setting, Dropdown = setting })
     for key, cfg in pairs(expected) do assert(settings[key] == cfg, key) end
 end
 checkClassPage(pages.hunter, "Hunter", {
@@ -96,7 +99,12 @@ checkClassPage(pages.warlock, "Warlock", {
     enabled = T.db.aggrometer, width = T.db.aggrometer, showSoulShards = T.db.databar,
     showHealthstoneReminder = T.db.databar, healthstoneOutOfCombat = T.db.databar,
 })
-checkClassPage(pages.mage, "Mage", { showMageRunes = T.db.databar })
+checkClassPage(pages.mage, "Mage", { enabled = T.db.aggrometer, showMageRunes = T.db.databar })
+for _, name in ipairs({"Druid", "Paladin", "Priest", "Rogue", "Shaman", "Warrior"}) do
+    checkClassPage(pages[name:lower()], name, {
+        enabled = T.db.aggrometer, ["supply" .. name] = T.db.databar, ["lowSupply" .. name] = T.db.databar,
+    })
+end
 module.OnEnable()
 assert(moverPage == "warlock")
 module.OnSettings()

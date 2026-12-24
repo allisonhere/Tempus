@@ -455,6 +455,51 @@ local classReadouts = {
     },
 }
 
+-- Keep the exact reagent rank selected by the player, even if other ranks are in the bags.
+DB.supplies = {
+    { "Druid", {
+        {17034, "Maple Seed", "Seeds"}, {17035, "Stranglethorn Seed", "Seeds"},
+        {17036, "Ashwood Seed", "Seeds"}, {17037, "Hornbeam Seed", "Seeds"},
+        {17038, "Ironwood Seed", "Seeds"}, {17021, "Wild Berries", "Berries"},
+        {17026, "Wild Thornroot", "Roots"},
+    } },
+    { "Paladin", { {21177, "Symbol of Kings", "Kings"}, {17033, "Symbol of Divinity", "Divinity"} } },
+    { "Priest", { {17028, "Holy Candle", "Holy"}, {17029, "Sacred Candle", "Sacred"} } },
+    { "Rogue", { {5140, "Flash Powder", "Flash"}, {5530, "Blinding Powder", "Blind"} } },
+    { "Shaman", { {17030, "Ankh", "Ankhs"}, {17058, "Fish Oil", "Oil"} } },
+    { "Warrior", {
+        {5631, "Rage Potion", "Rage"}, {5633, "Great Rage Potion", "Rage"},
+        {13442, "Mighty Rage Potion", "Rage"},
+    } },
+}
+
+local function SupplyReadout(item, threshold)
+    return {
+        events = { "BAG_UPDATE_DELAYED" },
+        text = function()
+            return item[3] .. " " .. CountText(CarriedCount(item[1]), DB.db[threshold])
+        end,
+        tooltip = function(tt)
+            tt:AddLine(item[2], 1, 1, 1)
+            tt:AddDoubleLine("In bags", CarriedCount(item[1]) or "—")
+            tt:AddLine("Amber below " .. DB.db[threshold], 1, 0.75, 0.38)
+        end,
+    }
+end
+
+local suppliesByClass = {}
+for _, supply in ipairs(DB.supplies) do
+    local name, items = supply[1], supply[2]
+    supply.key, supply.threshold = "supply" .. name, "lowSupply" .. name
+    DB.defaults[supply.key], DB.defaults[supply.threshold] = 0, 5
+    supply.choices, supply.readouts = { {0, "Off"} }, {}
+    for _, item in ipairs(items) do
+        table.insert(supply.choices, {item[1], item[2]})
+        supply.readouts[item[1]] = SupplyReadout(item, supply.threshold)
+    end
+    suppliesByClass[name:upper()] = supply
+end
+
 local function NeedsHealthstone()
     local knownSpell = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell or IsSpellKnown
     local learned = false
@@ -582,7 +627,10 @@ local function Texts()
     local n = math.max(1, math.min(db.count, 8))
     local _, class = UnitClass("player")
     local readout = classReadouts[class]
-    if class == "HUNTER" then
+    local supply = suppliesByClass[class]
+    if supply then
+        readout = supply.readouts[db[supply.key]]
+    elseif class == "HUNTER" then
         if not db.showAmmo then readout = nil end
         for i = 1, n do
             if db.slots[i] == "ammo" then readout = nil end

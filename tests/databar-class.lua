@@ -111,3 +111,26 @@ assert(not bar.slots[5].shown)
 class = "WARRIOR"
 module.OnSettings()
 assert(not bar.slots[5].shown and not bar.healthstoneReminder.shown)
+
+for _, s in ipairs(bar.supplies) do
+    class = s[1]:upper()
+    module.OnSettings()
+    assert(not bar.slots[5].shown and cfg[s.key] == 0)
+    for _, item in ipairs(s[2]) do
+        local id, name, label = unpack(item)
+        cfg[s.key], cfg[s.threshold], carried[id] = id, 4, 4
+        module.OnSettings()
+        local slot = bar.slots[5]
+        assert(slot.shown and slot.text.value == label .. " |cffffffff4|r")
+        assert(bar.events.registered.BAG_UPDATE_DELAYED)
+        carried[id] = 0
+        bar.events:OnEvent("BAG_UPDATE_DELAYED")
+        assert(slot.text.value == label .. " |cffffbf620|r")
+        local title
+        slot.def.tooltip({ AddLine = function(_, text) title = title or text end, AddDoubleLine = noop })
+        assert(title == name)
+    end
+    cfg[s.key] = 0
+    module.OnSettings()
+    assert(not bar.slots[5].shown)
+end

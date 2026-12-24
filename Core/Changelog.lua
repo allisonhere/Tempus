@@ -3,19 +3,25 @@ local _, T = ...
 T.changelog = {
     { version = "2.28.0", sections = {
         { title = "Added", items = {
-            { 0, "|cffffffffAggro meter.|r Under Class > Hunter or Class > Warlock, enable the meter to see your threat and your pet’s against the selected enemy. The bars turn amber at 65% and red at 90%. Unlock the UI to move the meter." },
+            { 0, "|cffffffffSettings themes.|r Choose Royal or Classic under General > Style Studio, then reload the UI. The choice applies to all characters. Royal adds gold trim, violet panels and an illustrated Swing Timer page. Classic restores the original window and animated hourglass." },
+            { 0, "|cffffffffAggro meter.|r Enable it on any Class page to see your threat and your pet’s against the selected enemy. The bars turn amber at 65% and red at 90%. Unlock the UI to move the meter. Its position is restored on login and reload." },
+            { 0, "|cffffffffClass supplies.|r Druids, Paladins, Priests, Rogues, Shamans and Warriors can choose a supply to count on the Info Bar and set when the count turns amber. These counters start off." },
             { 0, "|cffffffffClass settings.|r Hunters can show ammo on the Info Bar and add a happiness icon to the pet frame. Warlocks get a Soul Shard count and a missing Healthstone reminder. Mages can track teleport and portal runes." },
             { 0, "|cffffffffPet happiness icon.|r Hunters see a small happy, content or unhappy icon while a pet is out. Hover it for the pet's damage bonus. Unlock Tempus to drag it anywhere; |cffffffffAction Bars > General > Show pet happiness|r turns it off." },
             { 0, "|cffffffffUpgrades for your other characters.|r Tempus now saves what each character wears (and its level and build) when you play it. When an item tooltip or a bag shows something you could hand on that would improve another character on this realm and faction, it says so, for example |cff9fd6ffBetter for Sultry (Hunter 34) +6.2%|r, and the bags mark it with a blue arrow. It works for gear you cannot use yourself, which is the point: it saves gear an alt could wear from being vendored. Soulbound items and items that bind when picked up are left out. A new alt shows up after you have logged in on it once. |cff9fd6ff/tempus judge alts|r lists the saved characters, |cff9fd6ff/tempus judge <item>|r names the alts it would help, and Convenience > Gear scores has a switch." },
             { 0, "|cffffffffHunter bars.|r Hunters get two small buttons, one for traps and one for tracking. Click one to open a row of the spells you know, click a spell to use it, and the row closes again. They work in combat. The trap row shows each trap's cooldown and marks the one you set last. The tracking row marks the tracking you have on, if the game reports it, and can include Find Herbs, Minerals, Fish and Treasure. Under Combat > Hunter you choose which way each row opens, the button size and spacing, and whether it closes after use. Unlock the UI to move them." },
             { 0, "|cffffffffHunter reminders.|r A toast when your arrows or shot drop under a number you pick (200 by default), and once more only after you restock. An optional toast when your pet is missing, off by default." },
         } },
+        { title = "Changed", items = {
+            { 0, "|cffffffffGear Advisor.|r Click an item to keep its details visible. Click the Gear Advisor window to bring it forward, or the auction house to put it back underneath." },
+        } },
+        { title = "Fixed", items = {
+            { 0, "|cffffffffObject nameplates.|r Fishing bobbers and other world objects show just their names." },
+        } },
     } },
     { version = "2.27.3", sections = {
         { title = "Fixed", items = {
-            { 0, "|cffffffffClick the Gear Advisor window to bring it to the front.|r Beside the auction house the window sat under it with no way to raise it. Clicking anywhere on it now puts it in front; clicking the auction house puts it back under. While the auction house's buy confirmation is open the window stays under it." },
-            { 0, "|cffffffffGear Advisor no longer covers the auction house.|r Beside the auction house the Gear Advisor window now sits under it, so the auction house and its buy confirmation always show on top where they overlap. Away from the auction house it stays on top as before." },
-            { 0, "|cffffffffClick an item in Gear Advisor to keep it selected.|r The detail pane followed the mouse, so reaching the Find button meant crossing other rows and changing the item on the way. Click a row to keep it in the pane, then click its button (Find, Equip or Recipes); click it again to let go. Hovering still previews while nothing is kept." },
+            { 0, "|cffffffffBank tabs.|r After you buy a tab in Blizzard’s bank window, Tempus shows all your bank tabs again as soon as the new slots are ready. This also works when the slots arrive late." },
         } },
     } },
     { version = "2.27.2", sections = {

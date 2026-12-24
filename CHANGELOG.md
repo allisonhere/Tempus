@@ -3,19 +3,25 @@
 ## 2.28.0
 
 ### Added
-- **Aggro meter.** Under Class > Hunter or Class > Warlock, enable the meter to see your threat and your pet’s against the selected enemy. The bars turn amber at 65% and red at 90%. Unlock the UI to move the meter.
+- **Settings themes.** Choose Royal or Classic under General > Style Studio, then reload the UI. The choice applies to all characters. Royal adds gold trim, violet panels and an illustrated Swing Timer page. Classic restores the original window and animated hourglass.
+- **Aggro meter.** Enable it on any Class page to see your threat and your pet’s against the selected enemy. The bars turn amber at 65% and red at 90%. Unlock the UI to move the meter. Its position is restored on login and reload.
+- **Class supplies.** Druids, Paladins, Priests, Rogues, Shamans and Warriors can choose a supply to count on the Info Bar and set when the count turns amber. These counters start off.
 - **Class settings.** Hunters can show ammo on the Info Bar and add a happiness icon to the pet frame. Warlocks get a Soul Shard count and a missing Healthstone reminder. Mages can track teleport and portal runes.
 - **Pet happiness icon.** Hunters see a small happy, content or unhappy icon while a pet is out. Hover it for the pet's damage bonus. Unlock Tempus to drag it anywhere; **Action Bars > General > Show pet happiness** turns it off.
 - **Upgrades for your other characters.** Tempus now saves what each character wears (and its level and build) when you play it. When an item tooltip or a bag shows something you could hand on that would improve another character on this realm and faction, it says so, for example `Better for Sultry (Hunter 34) +6.2%`, and the bags mark it with a blue arrow. It works for gear you cannot use yourself, which is the point: it saves gear an alt could wear from being vendored. Soulbound items and items that bind when picked up are left out. A new alt shows up after you have logged in on it once. `/tempus judge alts` lists the saved characters, `/tempus judge <item>` names the alts it would help, and Convenience > Gear scores has a switch.
 - **Hunter bars.** Hunters get two small buttons, one for traps and one for tracking. Click one to open a row of the spells you know, click a spell to use it, and the row closes again. They work in combat. The trap row shows each trap's cooldown and marks the one you set last. The tracking row marks the tracking you have on, if the game reports it, and can include Find Herbs, Minerals, Fish and Treasure. Under Combat > Hunter you choose which way each row opens, the button size and spacing, and whether it closes after use. Unlock the UI to move them.
 - **Hunter reminders.** A toast when your arrows or shot drop under a number you pick (200 by default), and once more only after you restock. An optional toast when your pet is missing, off by default.
 
+### Changed
+- **Gear Advisor.** Click an item to keep its details visible. Click the Gear Advisor window to bring it forward, or the auction house to put it back underneath.
+
+### Fixed
+- **Object nameplates.** Fishing bobbers and other world objects show just their names.
+
 ## 2.27.3
 
 ### Fixed
-- **Click the Gear Advisor window to bring it to the front.** Beside the auction house the window sat under it with no way to raise it. Clicking anywhere on it now puts it in front; clicking the auction house puts it back under. While the auction house's buy confirmation is open the window stays under it.
-- **Gear Advisor no longer covers the auction house.** Beside the auction house the Gear Advisor window now sits under it, so the auction house and its buy confirmation always show on top where they overlap. Away from the auction house it stays on top as before.
-- **Click an item in Gear Advisor to keep it selected.** The detail pane followed the mouse, so reaching the Find button meant crossing other rows and changing the item on the way. Click a row to keep it in the pane, then click its button (Find, Equip or Recipes); click it again to let go. Hovering still previews while nothing is kept.
+- **Bank tabs.** After you buy a tab in Blizzard’s bank window, Tempus shows all your bank tabs again as soon as the new slots are ready. This also works when the slots arrive late.
 
 ## 2.27.2
 

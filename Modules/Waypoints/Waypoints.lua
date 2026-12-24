@@ -191,7 +191,7 @@ function W:UpdateMapHint()
     self.hint:Show()
 end
 
-function W:Command(text)
+function W:Command(text, city)
     local map = C_Map and C_Map.GetBestMapForUnit("player")
     local point = W.Parse(text, map)
     if point == nil then
@@ -201,6 +201,7 @@ function W:Command(text)
     if point and not (C_Map and C_Map.GetMapInfo(point.map)) then
         T:Print("Unknown map ID.") return
     end
+    if city and point then point.city = true end
     self.db.target = point or nil
     -- Any new or cleared destination retires the game's map pin, so the two never disagree.
     if self.db.mapClick ~= false and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
@@ -213,6 +214,7 @@ local function Pin(parent)
     local p = CreateFrame("Frame", nil, parent)
     p:SetSize(28, 28)
     p.tempus = true
+    p.trail = {}
     p:SetFrameStrata(parent:GetFrameStrata())
     p:SetFrameLevel(parent:GetFrameLevel() + 100)
     local tex = p:CreateTexture(nil, "OVERLAY")
@@ -238,6 +240,34 @@ local function Pin(parent)
     return p
 end
 
+-- Anchor the trail to its pin so both disappear together. x,y run from player to pin
+-- in map pixels, already rotated and clipped for the minimap.
+local function Trail(pin, x, y)
+    local pool = pin.trail
+    local length = x and math.sqrt(x*x + y*y) or 0
+    local count = math.min(48, math.floor((length - 14) / 12))
+    if count < 1 then count = 0 end
+    local phase = count > 0 and (GetTime() * 2 % 1) or 0
+    for i = 1, count do
+        local dot = pool[i]
+        if not dot then
+            dot = pin:CreateTexture(nil, "ARTWORK")
+            dot:SetTexture("Interface\\Cooldown\\star4")
+            dot:SetBlendMode("ADD")
+            dot:SetVertexColor(1, 0.76, 0.23)
+            dot:SetSize(14, 14)
+            pool[i] = dot
+        end
+        local fraction = (i - 1 + phase) / count
+        local offset = (10 + (length - 20) * (1 - fraction)) / length
+        dot:ClearAllPoints()
+        dot:SetPoint("CENTER", pin, "CENTER", -x * offset, -y * offset)
+        dot:SetAlpha(0.95 - 0.4 * (1 - fraction))
+        dot:Show()
+    end
+    for i = count + 1, #pool do pool[i]:Hide() end
+end
+
 local function Delta(target)
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return end
     local map = C_Map.GetBestMapForUnit("player")
@@ -253,14 +283,14 @@ local function Delta(target)
             -- World X increases north; world Y increases west.
             local nx, wy = player:GetXY()
             local tx, ty = destination:GetXY()
-            if Number(nx) and Number(wy) and Number(tx) and Number(ty) then return wy - ty, tx - nx end
+            if Number(nx) and Number(wy) and Number(tx) and Number(ty) then return wy - ty, tx - nx, map, px, py end
         end
     end
     if map ~= target.map then return end
     if not C_Map.GetMapWorldSize then return end
     local width, height = C_Map.GetMapWorldSize(map)
     if Number(width) and Number(height) and width > 0 and height > 0 then
-        return (target.x - px) * width, (py - target.y) * height
+        return (target.x - px) * width, (py - target.y) * height, map, px, py
     end
 end
 
@@ -285,6 +315,10 @@ function W:Update()
         end
         return
     end
+    local ok, dx, dy, playerMap, px, py = pcall(Delta, target)
+    if not ok then dx, dy = nil, nil end
+    local trail = target.city and self.db.cityTrail ~= false and dx and playerMap == target.map
+        and px >= 0 and px <= 1 and py >= 0 and py <= 1 and dx*dx + dy*dy > 100
     local mapFrame = WorldMapFrame
     if mapFrame and mapFrame:IsShown() and mapFrame.GetCanvas and mapFrame.GetMapID then
         local map = mapFrame:GetMapID()
@@ -303,11 +337,14 @@ function W:Update()
             self.world = self.world or Pin(canvas)
             self.world:ClearAllPoints()
             self.world:SetPoint("CENTER", canvas, "TOPLEFT", x * canvas:GetWidth(), -y * canvas:GetHeight())
+            if trail and map == target.map then
+                Trail(self.world, (x-px)*canvas:GetWidth(), (py-y)*canvas:GetHeight())
+            else
+                Trail(self.world)
+            end
             self.world:Show()
         end
     end
-    local ok, dx, dy = pcall(Delta, target)
-    if not ok then dx, dy = nil, nil end
     self.arrow:Show()
     self.arrow.label:SetText(target.label)
     local facing = GetPlayerFacing and GetPlayerFacing()
@@ -331,6 +368,7 @@ function W:Update()
             local x, y = W.Project(dx, dy, radius, math.min(Minimap:GetWidth(), Minimap:GetHeight()) / 2 - 12, rotation)
             self.mini:ClearAllPoints()
             self.mini:SetPoint("CENTER", Minimap, "CENTER", x, y)
+            Trail(self.mini, trail and x or nil, y)
             self.mini:Show()
         end
     else
@@ -343,7 +381,7 @@ end
 
 T:NewModule("waypoints", {
     label = "Waypoints", desc = "/way x y [label]: a direction arrow, distance and pins on both maps. /way clear removes the destination.",
-    defaults = { point = { "TOP", "UIParent", "TOP", 0, -18 }, style = "DRUM", mapClick = true },
+    defaults = { point = { "TOP", "UIParent", "TOP", 0, -18 }, style = "DRUM", mapClick = true, cityTrail = true },
     OnEnable = function()
         W.db = T.db.waypoints
         local f = CreateFrame("Frame", "TempusWaypointArrow", UIParent)

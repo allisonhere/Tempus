@@ -68,6 +68,10 @@ function T:RegisterPlugin() end
 function T:PluginEnabled(key) return not (key and T.disabledPlugins and T.disabledPlugins[key]) end
 function T:ReportError(err) errors[#errors+1]=err end
 assert(loadfile("Config/Widgets.lua"))("Tempus",T)
+local classic = ... == "CLASSIC"
+TempusDB = {settingsTheme = classic and "CLASSIC" or nil}
+T.UI.LoadSettingsTheme()
+assert(T.UI.royal == not classic)
 assert(loadfile("Config/RoyalSkin.lua"))("Tempus",T)
 assert(loadfile("Config/RoyalSwing.lua"))("Tempus",T)
 assert(loadfile("Config/Search.lua"))("Tempus",T)
@@ -87,6 +91,13 @@ O:Open()
 local win
 for _,f in ipairs(frames) do if f.name=="TempusOptionsFrame" then win=f end end
 assert(win and win.search and not O.pages.player and setters==0)
+assert((win.royalApplied == true) == not classic)
+TempusDB.settingsTheme = classic and "ROYAL" or "CLASSIC"
+O:Refresh()
+assert(win.reload:IsShown() and T.UI.royal == not classic)
+TempusDB.settingsTheme = classic and "CLASSIC" or "ROYAL"
+O:Refresh()
+assert(not win.reload:IsShown())
 -- Optional SpellPower remains visible and grey, with no live settings when absent.
 GameTooltip={lines={},SetOwner=function() end,SetText=function(self,s) self.title=s;self.lines={} end,
     AddLine=function(self,s) self.lines[#self.lines+1]=s end,
@@ -294,6 +305,11 @@ royal:Finish()
 royal:Refresh()
 local labels = {}
 for _, entry in ipairs(royal.searchEntries) do labels[entry.label] = entry.y end
-assert(labels["Show swing timer"] == -154 and labels["Width"] == -318)
-assert(labels["Cue lead time"] < -548)
-print("PASS: Royal swing controls and cue settings")
+assert(labels["Cue lead time"] and labels["Width"])
+if classic then
+    assert(labels["Show the swing timer"] and not labels["Show swing timer"])
+else
+    assert(labels["Show swing timer"] == -154 and labels["Width"] == -318)
+    assert(labels["Cue lead time"] < -548)
+end
+print("PASS: " .. T.UI.SettingsTheme() .. " settings window and swing controls")

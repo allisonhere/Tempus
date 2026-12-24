@@ -248,7 +248,7 @@ function O:Refresh()
     win.lockBtn.text:SetText(T.db.locked and "Unlock" or "Lock")
     if T.Display then win.testBtn:SetActive(T.Display.testMode) end
     win.profile:SetText("Profile: |cffffffff" .. T:ProfileName() .. "|r")
-    win.reload:SetShown(O.needsReload and true or false)
+    win.reload:SetShown(O.needsReload or UI.royal ~= (UI.SettingsTheme() == "ROYAL"))
 end
 
 -- Escape dismisses the preview layer before the normal special-frame close binding.
@@ -305,7 +305,7 @@ local function NavItem(parent)
     b.sub:SetPoint("BOTTOMLEFT", 22, 3)
     b.sub:SetWidth(SIDE_W - 42); b.sub:SetWordWrap(false); b.sub:Hide()
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    if UI.Royal then UI.Royal.NavItem(b) end
+    if UI.royal and UI.Royal then UI.Royal.NavItem(b) end
     b:SetScript("OnEnter", function(self)
         if self.unavailable then OptionalTooltip(self)
         elseif not self.selected then self.bg:SetVertexColor(1, 1, 1, 0.03) end
@@ -321,7 +321,7 @@ local function NavItem(parent)
         self.bg:SetVertexColor(1, 1, 1, on and 0.06 or 0)
         local c = self.unavailable and OPTIONAL_GREY or (on and C.text or C.muted)
         self.text:SetTextColor(c[1], c[2], c[3])
-        if UI.Royal then UI.Royal.NavSelected(self, on) end
+        if UI.royal and UI.Royal then UI.Royal.NavSelected(self, on) end
     end
     return b
 end
@@ -338,7 +338,7 @@ local function NavHeader(parent)
     b.line:SetPoint("BOTTOMLEFT", 8, 0)
     b.line:SetPoint("BOTTOMRIGHT", -8, 0)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    if UI.Royal then UI.Royal.NavHeader(b) end
+    if UI.royal and UI.Royal then UI.Royal.NavHeader(b) end
     b:SetScript("OnEnter", function(self)
         if self.unavailable then OptionalTooltip(self) else self.text:SetTextColor(1, 1, 1) end
     end)
@@ -415,7 +415,7 @@ function O:LayoutNav()
             h:SetPoint("TOPLEFT", 8, y)
             h:SetPoint("RIGHT", nav.child, "RIGHT", -8, 0)
             h.text:SetText(section.label:upper())
-            if UI.Royal then h.text:SetTextColor(0.94,0.72,0.43) end
+            if UI.royal and UI.Royal then h.text:SetTextColor(0.94,0.72,0.43) end
             local unavailable = section.key == "spellpower" and not spellPowerLoaded
             h.unavailable = unavailable
             local color = unavailable and OPTIONAL_GREY or AC
@@ -511,23 +511,95 @@ local function CreateWindow()
     header:SetPoint("TOPLEFT")
     header:SetPoint("TOPRIGHT")
     header:SetHeight(56)
-    local logo = header:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(48, 48)
-    logo:SetPoint("LEFT", 14, 0)
-    logo:SetTexture("Interface\\AddOns\\Tempus\\media\\royal\\emblem.tga")
-    local title = Text(header, 22, { 0.98, 0.83, 0.59 }, "")
-    title:SetFont("Fonts\\FRIZQT__.TTF", 22, "")
-    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, 0)
-    title:SetText("TEMPUS UI")
-    local sub = Text(header, 10, C.muted)
-    sub:SetPoint("BOTTOMLEFT", logo, "BOTTOMRIGHT", 12, 1)
-    sub:SetText("C O M B A T   T I M I N G   S U I T E  ·  v" .. T.version)
-    win.profile = Text(header, 11, {0.83,0.74,0.67})
-    win.profile:SetPoint("LEFT", title, "RIGHT", 18, -1)
-    local divider = Tex(header,"ARTWORK",{0.83,0.59,0.30,0.8})
-    divider:SetSize(1,29)
-    divider:SetPoint("LEFT",title,"RIGHT",9,-3)
+    if UI.royal then
+        local logo = header:CreateTexture(nil, "ARTWORK")
+        logo:SetSize(48, 48)
+        logo:SetPoint("LEFT", 14, 0)
+        logo:SetTexture("Interface\\AddOns\\Tempus\\media\\royal\\emblem.tga")
+        local title = Text(header, 22, { 0.98, 0.83, 0.59 }, "")
+        title:SetFont("Fonts\\FRIZQT__.TTF", 22, "")
+        title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, 0)
+        title:SetText("TEMPUS UI")
+        local sub = Text(header, 10, C.muted)
+        sub:SetPoint("BOTTOMLEFT", logo, "BOTTOMRIGHT", 12, 1)
+        sub:SetText("C O M B A T   T I M I N G   S U I T E  ·  v" .. T.version)
+        win.profile = Text(header, 11, {0.83,0.74,0.67})
+        win.profile:SetPoint("LEFT", title, "RIGHT", 18, -1)
+        local divider = Tex(header,"ARTWORK",{0.83,0.59,0.30,0.8})
+        divider:SetSize(1,29)
+        divider:SetPoint("LEFT",title,"RIGHT",9,-3)
 
+    else
+        -- Header art, drawn for an 860x56 header and padded to 1024x64, in three layers: the base
+        -- (dark backdrop, silver wordmark, white slash) as drawn, and two white layers tinted live
+        -- with the accent (band, its edge line and dash) and the second colour (slash glow, base
+        -- line, dash). Profile, version, the hourglass and the buttons sit on top.
+        local function HeaderLayer(file, sub)
+            local t = header:CreateTexture(nil, "BACKGROUND", nil, sub)
+            t:SetTexture("Interface\\AddOns\\Tempus\\media\\" .. file)
+            t:SetTexCoord(0, 860 / 1024, 0, 56 / 64)
+            t:SetAllPoints()
+            t.tempus = true
+            return t
+        end
+        HeaderLayer("header-base", -6)
+        S.Accent(HeaderLayer("header-accent", -5))
+        S.Second(HeaderLayer("header-second", -4))
+        local logo = header:CreateTexture(nil, "ARTWORK")
+        logo:SetSize(46, 46)
+        logo:SetPoint("LEFT", 4, 0)
+        -- Animated hourglass: one 1024x512 TGA holding 30 frames of 128x128 (8 across, 4 down),
+        -- stepped with SetTexCoord. The flight timer shares it; the minimap and addon-list icons use T.LOGO.
+        logo:SetTexture("Interface\\AddOns\\Tempus\\media\\hourglass-animated")
+        logo.tempus = true  -- skinning leaves Tempus's own art alone
+        local COLS, ROWS, FRAMES = 8, 4, 30
+        local function HourglassFrame(index)
+            local col, row = (index - 1) % COLS, math.floor((index - 1) / COLS)
+            logo:SetTexCoord(col / COLS, (col + 1) / COLS, row / ROWS, (row + 1) / ROWS)
+        end
+        HourglassFrame(1)
+        do
+            -- Frames 1-19 the sand runs down, 20 holds with the bottom full, 21-30 the glass flips.
+            local frameTimes = {}
+            for i = 1, FRAMES do
+                frameTimes[i] = (i <= 19 and 0.18) or (i == 20 and 0.76) or 0.07
+            end
+            local index, accumulated = 1, 0
+            -- A child of the header, so it only ticks while the settings window is open.
+            local driver = CreateFrame("Frame", nil, header)
+            driver:SetAllPoints(logo)
+            driver:SetScript("OnShow", function()
+                index, accumulated = 1, 0
+                HourglassFrame(index)
+            end)
+            driver:SetScript("OnUpdate", function(_, elapsed)
+                if T.db and T.db.animate == false then
+                    if index ~= 1 then
+                        index, accumulated = 1, 0
+                        HourglassFrame(1)
+                    end
+                    return
+                end
+                accumulated = accumulated + elapsed
+                local changes = 0     -- bounded catch-up after a stall or alt-tab
+                while accumulated >= frameTimes[index] and changes < 4 do
+                    accumulated = accumulated - frameTimes[index]
+                    index = index % FRAMES + 1
+                    HourglassFrame(index)
+                    changes = changes + 1
+                end
+                if changes == 4 then accumulated = 0 end
+            end)
+        end
+        -- The "TEMPUS UI / INTERFACE SUITE" wordmark is part of the header art; profile and
+        -- version live in the diagonal band.
+        win.profile = Text(header, 11, C.muted)
+        win.profile:SetPoint("TOPLEFT", header, "TOPLEFT", 322, -13)
+        local sub = Text(header, 10, C.muted)
+        sub:SetPoint("TOPLEFT", win.profile, "BOTTOMLEFT", 0, -5)
+        sub:SetText("v" .. T.version .. "  ·  by allie")
+
+    end
     local close = CreateFrame("Button", nil, header)
     close:SetSize(28, 28)
     close:SetPoint("RIGHT", -12, 0)
@@ -549,19 +621,21 @@ local function CreateWindow()
         O:Refresh()
     end)
     win.testBtn:SetPoint("RIGHT", win.lockBtn, "LEFT", -8, 0)
-    -- Outlined in the header's two colours: Preview in the second colour, Unlock in the accent.
-    win.testBtn.restBorder, win.lockBtn.restBorder = { 0, 0, 0, 0.9 }, { 0, 0, 0, 0.9 }
-    for _, b in ipairs({ win.testBtn, win.lockBtn }) do
-        b.restBg = { 0.07, 0.08, 0.11 }
-        b.bg:SetVertexColor(0.07, 0.08, 0.11)
-    end
-    S.OnAccent(function()
-        local second = (T.SecondColor and T:SecondColor()) or AC
-        for b, c in pairs({ [win.testBtn] = second, [win.lockBtn] = AC }) do
-            b.restBorder[1], b.restBorder[2], b.restBorder[3] = c[1], c[2], c[3]
-            if not b.active and not b:IsMouseOver() then b.border:SetColor(c[1], c[2], c[3], 0.9) end
+    if not UI.royal then
+        -- Outlined in the header's two colours: Preview in the second colour, Unlock in the accent.
+        win.testBtn.restBorder, win.lockBtn.restBorder = { 0, 0, 0, 0.9 }, { 0, 0, 0, 0.9 }
+        for _, b in ipairs({ win.testBtn, win.lockBtn }) do
+            b.restBg = { 0.07, 0.08, 0.11 }
+            b.bg:SetVertexColor(0.07, 0.08, 0.11)
         end
-    end)
+        S.OnAccent(function()
+            local second = (T.SecondColor and T:SecondColor()) or AC
+            for b, c in pairs({ [win.testBtn] = second, [win.lockBtn] = AC }) do
+                b.restBorder[1], b.restBorder[2], b.restBorder[3] = c[1], c[2], c[3]
+                if not b.active and not b:IsMouseOver() then b.border:SetColor(c[1], c[2], c[3], 0.9) end
+            end
+        end)
+    end
     UI.Tooltip(win.testBtn, "Preview", "Escape ends previews and keeps Tempus open. Press Escape again to close settings.")
     win.reload = FlatButton(header, "Reload to apply", 120, 26, function() ReloadUI() end)
     win.reload:SetPoint("RIGHT", win.testBtn, "LEFT", -8, 0)
@@ -643,7 +717,7 @@ local function CreateWindow()
         self:SetPropagateKeyboardInput(true)
         O:Refresh()
     end)
-    if UI.Royal then UI.Royal.Apply(win, header, side, scroll) end
+    if UI.royal and UI.Royal then UI.Royal.Apply(win, header, side, scroll) end
     win:Hide()
 end
 

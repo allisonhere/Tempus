@@ -56,10 +56,25 @@ assert(loadfile('Config/Widgets.lua'))('Tempus',T)
 assert(loadfile('Config/StyleStudio.lua'))('Tempus',T)
 assert(T.pages[1].key=='style_studio' and T.pages[1].section=='general')
 local page=T.UI.NewPage(UIParent)
+TempusDB = {}
+local dropdown, selectTheme = T.UI.W.Dropdown
+T.UI.W.Dropdown = function(label, items, get, set, ...)
+    if label == "Settings theme" then selectTheme = set end
+    return dropdown(label, items, get, set, ...)
+end
 T.pages[1].build(page)
+T.UI.W.Dropdown = dropdown
+assert(T.UI.SettingsTheme() == "ROYAL")
+selectTheme("CLASSIC")
+assert(TempusDB.settingsTheme == "CLASSIC" and T.UI.royal)
+T.UI.LoadSettingsTheme()
+assert(not T.UI.royal and T.db.theme == "MODERN")
+selectTheme("ROYAL")
+T.UI.LoadSettingsTheme()
+assert(T.UI.royal and T.db.theme == "MODERN")
 page:Finish()
 page:Refresh()
-local scene=page.widgets[1]
+local scene=page.widgets[3]
 local labels={}
 for _,entry in ipairs(page.searchEntries or {}) do labels[entry.label]=true end
 for _,label in ipairs({'Accent colour','Second colour','Combat colour','Theme','Bar texture','Border thickness','Icon crop','Animations','Font','Outline'}) do

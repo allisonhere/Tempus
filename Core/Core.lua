@@ -725,6 +725,7 @@ loader:SetScript("OnEvent", function(self, event, arg)
     if event == "ADDON_LOADED" and arg == ADDON then
         local fresh = type(TempusDB) ~= "table"
         TempusDB = TempusDB or {}
+        if T.UI and T.UI.LoadSettingsTheme then T.UI.LoadSettingsTheme() end
         TempusDB.profiles = TempusDB.profiles or {}
         TempusDB.chars = TempusDB.chars or {}
         if not fresh and (tonumber(TempusDB.schemaVersion) or 0) < 1 then

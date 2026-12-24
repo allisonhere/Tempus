@@ -160,6 +160,11 @@ end
 -- Buff-only text sizes and colours live under Buffs & Debuffs > Look.
 T:RegisterPage("general", {key = "style_studio", label = "Style Studio", order = 2, build = function(p)
     local W, DB = UI.W, UI.DB
+    p:Section("Settings window", "Choose a look for all characters, then reload the UI. This only changes the settings window.")
+    p:Add(W.Dropdown("Settings theme", { {"ROYAL", "Royal"}, {"CLASSIC", "Classic"} },
+        UI.SettingsTheme, function(value) TempusDB.settingsTheme = value end,
+        "Royal uses gold and violet artwork. Classic restores the original layout and animated hourglass."))
+    p:Add(W.Button("Reload UI", function() ReloadUI() end, "Apply the settings theme and any pending appearance changes."))
     p:Section("Style Studio", "Your shared look on a sample combat scene. Changes save immediately and show in the scene at once.")
     p:Add(Studio:CreateScene(), 266, true)
 
@@ -174,7 +179,6 @@ T:RegisterPage("general", {key = "style_studio", label = "Style Studio", order =
     end, function() return DB().accent end, function(v)
         DB().accent = v   -- the dropdown itself calls Changed()
     end, "Highlights, selected tabs, target glows and headers. The settings window, bags and move boxes recolour at once; some Blizzard skins need a reload.", "accent"))
-    p:Add(W.Button("Reload UI", function() ReloadUI() end, "Recolours everything, including the parts that do not change live."))
     p:Check(DB, "useSecond", "Second colour", "A second colour for the settings window, next to the accent: the selected-page marker, ticked checkboxes, slider fills and the lines beside section titles.")
     p:Color(DB, "secondColor", "Pick second colour")
     p:Check(DB, "combatAccent", "Combat colour", "The accent switches to its own colour while you are in combat, so the whole interface shows when a fight starts.")

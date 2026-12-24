@@ -45,6 +45,7 @@ local function Frame(_,name,parent)
     end})
     frames[#frames+1] = frame; return frame
 end
+function methods:GetThumbTexture() return Frame() end
 function methods:CreateFontString() local value=Frame(); self.regions[#self.regions+1]=value; return value end
 function methods:CreateTexture() return Frame() end
 CreateFrame = Frame
@@ -67,6 +68,8 @@ function T:RegisterPlugin() end
 function T:PluginEnabled(key) return not (key and T.disabledPlugins and T.disabledPlugins[key]) end
 function T:ReportError(err) errors[#errors+1]=err end
 assert(loadfile("Config/Widgets.lua"))("Tempus",T)
+assert(loadfile("Config/RoyalSkin.lua"))("Tempus",T)
+assert(loadfile("Config/RoyalSwing.lua"))("Tempus",T)
 assert(loadfile("Config/Search.lua"))("Tempus",T)
 local built = 0
 T:RegisterPage("unitframes",{key="player",label="Player",build=function(p)
@@ -279,3 +282,18 @@ local toolResult
 for _,r in ipairs(O.searchResults) do if r.page=="tool" then toolResult=r end end
 assert(toolResult and toolResult.widget==tool,"search finds the panel by its label")
 print("PASS: a panel can fill a settings page")
+
+-- The illustrated controls and the newer swing cues must share a single settings page.
+T.db.swing = { enabled=true, width=180, height=14, spacing=3, visibility="COMBAT", cueWindow=0.3 }
+assert(loadfile("Modules/Swing/Pages.lua"))("Tempus",T)
+local swing = T.pages[#T.pages]
+assert(swing.key == "swing" and swing.section == "combat")
+local royal = T.UI.NewPage(CreateFrame("Frame"))
+swing.build(royal)
+royal:Finish()
+royal:Refresh()
+local labels = {}
+for _, entry in ipairs(royal.searchEntries) do labels[entry.label] = entry.y end
+assert(labels["Show swing timer"] == -154 and labels["Width"] == -318)
+assert(labels["Cue lead time"] < -548)
+print("PASS: Royal swing controls and cue settings")

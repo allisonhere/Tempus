@@ -1,4 +1,4 @@
--- Tempus UI: the hunter trap bar and tracking bar. One small button each; a click opens a row of the spells you
+-- Tempus UI: hunter traps, tracking and aspects. One small button each; a click opens a row of the spells you
 -- know, a click on one casts it and closes the row. Opening and closing run inside Blizzard's secure environment
 -- (the buttons are protected), so they keep working in combat; the buttons themselves are only rebuilt out of combat.
 local _, T = ...
@@ -7,8 +7,8 @@ local S = T.Style
 
 local bars = {}
 H.bars = bars
-local ORDER = { "traps", "tracking" }
-local NAMES = { traps = "TempusHunterTraps", tracking = "TempusHunterTracking" }
+local ORDER = { "traps", "tracking", "aspects" }
+local NAMES = { traps = "TempusHunterTraps", tracking = "TempusHunterTracking", aspects = "TempusHunterAspects" }
 
 -- Runs on the main button: show or hide every spell button it holds a reference to.
 local CLOSE = [[
@@ -161,14 +161,30 @@ function H:BuildBar(key)
     H:UpdateBar(key)
 end
 
--- Safe in combat: only textures and cooldown swipes change. The main button shows the tracking you have on, or the
--- trap you used last, or the first spell of the row.
+-- Match by localized name so lower ranks work too. Ignore party buffs from other hunters.
+local function ActiveAspect(entries)
+    local getAura = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not getAura then return end
+    for i = 1, 80 do
+        local ok, aura = pcall(getAura, "player", i, "HELPFUL|PLAYER")
+        if not ok or not T.Readable(aura) then break end
+        if T.Readable(aura.name) then
+            for _, entry in ipairs(entries) do
+                if entry.name == aura.name then return entry end
+            end
+        end
+    end
+end
+
+-- In combat only update artwork. Fall back to the last selection when auras are hidden.
 function H:UpdateBar(key)
     local bar, cfg = bars[key], H.db[key]
     local entries = bar.entries or {}
     if #entries == 0 then return end
     local active
-    if key == "tracking" then
+    if key == "aspects" then
+        active = ActiveAspect(entries)
+    elseif key == "tracking" then
         local now = H.ActiveTracking()
         if now then
             for _, e in ipairs(entries) do
@@ -184,7 +200,7 @@ function H:UpdateBar(key)
         local b = bar.children[i]
         b.mark:SetShown((active and active == e) or (key == "traps" and lastUsed == e) or false)
     end
-    H:UpdateCooldowns()
+    if key == "traps" then H:UpdateCooldowns() end
 end
 
 -- Trap cooldown swipes. Fires on every cooldown change in the game, so it does nothing else.
@@ -224,11 +240,14 @@ function H:EnableBars()
         "SPELL_UPDATE_COOLDOWN" }) do
         pcall(f.RegisterEvent, f, event)
     end
+    f:RegisterUnitEvent("UNIT_AURA", "player")
     f:SetScript("OnEvent", T:Wrap("hunter.bars", function(_, event)
         if event == "SPELL_UPDATE_COOLDOWN" then
             H:UpdateCooldowns()
         elseif event == "MINIMAP_UPDATE_TRACKING" then
-            for _, key in ipairs(ORDER) do H:UpdateBar(key) end
+            H:UpdateBar("tracking")
+        elseif event == "UNIT_AURA" then
+            H:UpdateBar("aspects")
         else
             for _, key in ipairs(ORDER) do H:BuildBar(key) end
         end

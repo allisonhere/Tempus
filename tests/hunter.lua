@@ -144,6 +144,7 @@ H.ReadSpellbook = function() return known end
 local db = {
     traps = { enabled = true, direction = "UP", size = 32, spacing = 4, closeOnUse = true, point = { "BOTTOM", "UIParent", "BOTTOM", -270, 42 } },
     tracking = { enabled = true, direction = "RIGHT", size = 30, spacing = 2, closeOnUse = false, finds = true, point = { "BOTTOM", "UIParent", "BOTTOM", -310, 42 } },
+    aspects = T.CopyTable(H.defaults.aspects),
     ammoWarning = true, ammoLow = 200, petReminder = true,
 }
 H.db = db
@@ -199,6 +200,34 @@ do
     assert(fed[1] == "duration-object", "the client's own duration object is preferred (the numbers can be hidden in combat)")
     C_Spell = nil
 end
+
+-- Learn Aspects after login. The active mark follows buffs cast outside the flyout, too.
+local aspects = H.bars.aspects
+assert(not aspects.handle.shown)
+known["Aspect of the Viper"] = { id = 415423, icon = "viper" }
+known["Aspect of the Hawk"] = { id = 14322, icon = "hawk" }
+H:BuildBar("aspects")
+assert(aspects.handle.shown and aspects.handle.attrs.count == 2 and aspects.handle.attrs.closeoncast)
+assert(aspects.children[1].attrs.spell == "Aspect of the Hawk" and aspects.children[2].attrs.spell == "Aspect of the Viper")
+assert(aspects.children[2].points[1][5] == 72 and registered[aspects.handle].secure)
+local aura = { name = "Aspect of the Viper" }
+C_UnitAuras = { GetAuraDataByIndex = function(unit, i, filter)
+    assert(unit == "player" and filter == "HELPFUL|PLAYER")
+    if i == 1 then return aura end
+end }
+local function AuraChanged()
+    for _, f in ipairs(events) do if f.scripts.OnEvent then f.scripts.OnEvent(f, "UNIT_AURA", "player") end end
+end
+combat = true
+AuraChanged()
+assert(aspects.handle.icon.texture == "viper" and aspects.children[2].mark.shown)
+aura = nil
+AuraChanged()
+assert(not aspects.children[2].mark.shown)
+C_UnitAuras.GetAuraDataByIndex = function() error("restricted") end
+aspects.children[2].hooks.PostClick(aspects.children[2])
+assert(aspects.handle.icon.texture == "viper" and not aspects.children[2].mark.shown)
+C_UnitAuras, combat = nil, false
 
 -- Rebuilding: out of combat at once, in combat it waits, and the row keeps its open state.
 traps.handle.attrs.open = true
@@ -276,7 +305,7 @@ do
     assert(loadfile("Modules/Hunter/Pages.lua"))("Tempus", T)
     assert(#pages == 1 and pages[1].key == "hunterbars" and pages[1].section == nil)
     pages[1].build(page)
-    assert(#calls.Check == 7 and #calls.Slider == 5 and #calls.Dropdown == 2, #calls.Check .. " " .. #calls.Slider .. " " .. #calls.Dropdown)
+    assert(#calls.Check == 9 and #calls.Slider == 7 and #calls.Dropdown == 3, #calls.Check .. " " .. #calls.Slider .. " " .. #calls.Dropdown)
     db.traps.point = { "TOP", "UIParent", "TOP", 1, 1 }
     buttons["Reset trap bar position"]()
     assert(db.traps.point[4] == -270 and T.changed, "reset puts the bar back")

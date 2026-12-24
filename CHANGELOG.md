@@ -5,6 +5,7 @@
 ### Added
 - **Your character with your next upgrades.** `/tempus gear` opens your character with its gear slots around it, laid out like the game's character window. The five slots most worth upgrading are numbered. Hover a slot to see your stats now, after the swap and the difference. Click it to list everything that would improve it, cheaper items included, and hover an item to see it on your character.
 - **Missing flight connections.** At a flight master, red lines and markers show which stops you still need to learn to reach a destination you cannot fly to. Hover over the destination to see their names. Turn it off under Convenience > Flight timer.
+- **Hunter Aspects.** Hunters get an Aspects button next to Traps and Tracking. Click it for a row of the Aspects you know, in combat too. A line marks the active one when the game reports it. Adjust it under Combat > Hunter, and unlock the UI to move it.
 
 ### Changed
 - **Gear Advisor is now Suit Yourself, an addon of its own.** Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself, and `/suit` opens the same view in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features.

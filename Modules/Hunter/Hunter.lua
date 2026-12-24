@@ -1,4 +1,4 @@
--- Tempus UI: hunter module. The trap and tracking bars (Bars.lua), the ammo and pet reminders (Comforts.lua) and
+-- Tempus UI: hunter module. The trap, tracking and aspect bars (Bars.lua), the ammo and pet reminders (Comforts.lua) and
 -- the settings page (Pages.lua) are loaded around this; Spells.lua holds the lists.
 local _, T = ...
 local H = T.Hunter
@@ -15,6 +15,7 @@ end
 H.defaults = {
     traps = Bar(-270),
     tracking = Bar(-310, { finds = true }),
+    aspects = Bar(-350),
     ammoWarning = true,
     ammoLow = 200,
     petReminder = false,
@@ -22,7 +23,7 @@ H.defaults = {
 
 T:NewModule("hunter", {
     label = "Hunter",
-    desc = "Hunters: a trap bar and a tracking bar that open with a click, and reminders for low ammo and a missing pet.",
+    desc = "Hunters: trap, tracking and aspect bars that open with a click, and reminders for low ammo and a missing pet.",
     defaults = H.defaults,
     OnEnable = function()
         local _, class = UnitClass("player")

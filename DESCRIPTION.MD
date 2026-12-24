@@ -44,7 +44,7 @@ Type `/tempus prof` for a leveling guide, trainer locations you can click to set
 - Buff and debuff timers, with reminders for buffs you don't want to forget
 - Swing timer, energy, mana and rage display, cooldown row and danger alerts
 - Optional aggro meter and cooldown or debuff timelines
-- Class extras, such as trap and tracking bars for Hunters, a Soul Shard count for Warlocks and rune counts for Mages
+- Class extras, such as trap, tracking and aspect bars for Hunters, a Soul Shard count for Warlocks and rune counts for Mages
 
 **Map and travel**
 - Square minimap, info bar, and XP and reputation bars

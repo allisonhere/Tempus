@@ -82,6 +82,24 @@ end
 -- Non-interactive artwork on the route layer. Anchor to Blizzard's final positions
 -- (including its overlap adjustments) without showing or modifying hidden buttons.
 local lines, marks, paths = {}, {}, {}
+-- Stop at the icon edges so the line cannot bleed through transparent centers.
+local function PlaceLine(line, from, to)
+    local ax, ay = from.button:GetCenter()
+    local bx, by = to.button:GetCenter()
+    local x, y = 0, 0
+    if ax and ay and bx and by then
+        local dx, dy = bx - ax, by - ay
+        local length = math.sqrt(dx * dx + dy * dy)
+        if length <= 18 then return end
+        x, y = dx / length, dy / length
+    end
+    local start = from.kind == "DISTANT" and 9 or 7
+    local finish = to.kind == "DISTANT" and 9 or 7
+    line:SetStartPoint("CENTER", from.button, x * start, y * start)
+    line:SetEndPoint("CENTER", to.button, -x * finish, -y * finish)
+    line:Show()
+end
+
 local function Draw(only)
     for _, line in ipairs(lines) do line:Hide() end
     for _, mark in pairs(marks) do mark:Hide() end
@@ -94,14 +112,12 @@ local function Draw(only)
                     count = count + 1
                     local line = lines[count]
                     if not line then
-                        line = TaxiRouteMap:CreateLine(nil, "ARTWORK")
+                        line = TaxiRouteMap:CreateLine(nil, "BACKGROUND")
                         line:SetThickness(3)
                         line:SetColorTexture(1, 0.06, 0.04, 0.92)
                         lines[count] = line
                     end
-                    line:SetStartPoint("CENTER", prev.button, 0, 0)
-                    line:SetEndPoint("CENTER", node.button, 0, 0)
-                    line:Show()
+                    PlaceLine(line, prev, node)
                 end
                 if node.kind == "DISTANT" and not seen[node] then
                     local mark = marks[node.slot]

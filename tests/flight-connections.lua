@@ -11,7 +11,7 @@ end
 local ids = {23, 25, 29, 38, 80, 40, 72}
 local kinds = {"CURRENT", "DISTANT", "DISTANT", "UNREACHABLE", "UNREACHABLE", "DISTANT", "UNREACHABLE"}
 local hooks, lines, marks, tips = {}, {}, {}, {}
-local function slot(i) return {GetID = function() return i end} end
+local function slot(i) return {GetID = function() return i end, GetCenter = function() return i*40, 50 end} end
 for i in ipairs(ids) do _G["TaxiButton"..i] = slot(i) end
 UnitFactionGroup = function() return "Horde" end
 UnitClass = function() return "Hunter", "HUNTER" end
@@ -27,15 +27,15 @@ TaxiFrame = { IsShown = function() return true end }
 GameTooltip = { AddLine = function(_, text) tips[#tips+1] = text end, Show = noop }
 local function region(pool)
     local obj = { Hide = function(self) self.visible = false end, Show = function(self) self.visible = true end,
-        SetStartPoint = function(self, _, button) self.from = button:GetID() end,
-        SetEndPoint = function(self, _, button) self.to = button:GetID() end,
+        SetStartPoint = function(self, _, button, x, y) self.from = button:GetID(); assert(x > 0 and y == 0) end,
+        SetEndPoint = function(self, _, button, x, y) self.to = button:GetID(); assert(x < 0 and y == 0) end,
         SetPoint = function(self, _, button) self.slot = button:GetID() end,
         SetColorTexture = function(_, r,g,b) assert(r > g and r > b) end,
         ClearAllPoints = noop, SetTexture = noop, SetSize = noop, SetThickness = noop }
     pool[#pool+1] = obj
     return obj
 end
-TaxiRouteMap = { CreateLine = function() return region(lines) end, CreateTexture = function() return region(marks) end }
+TaxiRouteMap = { CreateLine = function(_, _, layer) assert(layer == "BACKGROUND"); return region(lines) end, CreateTexture = function() return region(marks) end }
 local function count(pool)
     local n = 0
     for _, obj in ipairs(pool) do if obj.visible then n=n+1 end end

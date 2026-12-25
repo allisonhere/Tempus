@@ -66,6 +66,8 @@ Modules\Waypoints\Waypoints.lua
 Modules\Waypoints\Pages.lua
 
 Modules\FlightTimer\FlightTimer.lua
+Modules\FlightTimer\Network.lua
+Modules\FlightTimer\Connections.lua
 Modules\FlightTimer\Pages.lua
 Modules\Cooldowns\Cooldowns.lua
 Modules\Cooldowns\Debuffs.lua

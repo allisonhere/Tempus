@@ -222,7 +222,13 @@ assert(window.buttons["CARRIED:0:1"].tempusTag.shown, "tag overlays appear in ta
 assert(not window.buttons["CARRIED:0:4"].tempusTag.shown, "empty slots cannot be tagged")
 window.buttons["CARRIED:0:1"].tempusTag.scripts.OnClick(window.buttons["CARRIED:0:1"].tempusTag)
 assert(calls.ShowCategoryMenu, "clicking a tagged item opens the category menu")
-owner.tagMode = false
+window.frame:Hide()
+window.frame.scripts.OnHide(window.frame)
+window.frame:Show()
+assert(not owner.tagMode, "closing bags exits tag mode")
+assert(not window.buttons["CARRIED:0:1"].tempusTag.shown, "item clicks work before the next render")
+RenderMode("GRID")
+assert(not window.buttons["CARRIED:0:1"].tempusTag.shown, "reopening bags keeps tag overlays off")
 
 owner.hoverBag = 2
 window:ApplyHighlight()

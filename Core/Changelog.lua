@@ -12,6 +12,7 @@ T.changelog = {
         } },
         { title = "Fixed", items = {
             { 0, "|cffffffffAttack power in Stat tooltips.|r Attack power the game lists among an item's stats now counts in the Attack power line." },
+            { 0, "|cffffffffClosing your bags in Tag mode|r now turns Tag mode off, so your next clicks on items work as usual." },
         } },
     } },
     { version = "2.29.0", sections = {

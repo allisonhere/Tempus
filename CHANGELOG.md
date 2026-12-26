@@ -12,6 +12,7 @@
 
 ### Fixed
 - **Attack power in Stat tooltips.** Attack power the game lists among an item's stats now counts in the Attack power line.
+- **Closing your bags in Tag mode** now turns Tag mode off, so your next clicks on items work as usual.
 
 ## 2.29.0
 

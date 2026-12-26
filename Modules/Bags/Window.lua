@@ -63,7 +63,17 @@ function Window.New(owner, storage, title, pointKey)
         table.insert(UISpecialFrames, "TempusBagsFrame")
         -- However the window closes, the next time it opens it shows this character again.
         frame:SetScript("OnHide", function(hidden)
-            if not hidden:IsShown() then owner.viewing = nil end
+            if hidden:IsShown() then return end
+            owner.viewing = nil
+            if not owner.tagMode then return end
+            owner.tagMode = false
+            -- Combat can defer the next render. Release clicks immediately without
+            -- moving or rebinding Blizzard's item buttons. Both windows share Tag.
+            for _, window in ipairs({ self, owner.bankWindow }) do
+                window.tag:SetActive(false)
+                for _, button in pairs(window.buttons) do button.tempusTag:Hide() end
+                for _, button in pairs(window.altButtons) do button.tempusTag:Hide() end
+            end
         end)
     end
 

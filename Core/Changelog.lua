@@ -1,6 +1,15 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.29.0", sections = {
+        { title = "Changed", items = {
+            { 0, "|cffffffffGear Advisor opens in front.|r It used to open under the auction house, and over everything else it stayed on top. It now always opens in front, and goes behind another window when you click or open that window. Click Gear Advisor to bring it forward again. The auction house's buy confirmation is never covered." },
+            { 0, "|cffffffffGear Advisor window.|r The window opens on the best upgrade in the list instead of an empty pane. The details lead with how much better the item is and what it costs, then the stats that change, and the button (Find at the auction house, Equip or Show recipes) stays in view while you scroll. The title row shows which build the scores are for, thin bars show when a list scrolls, and an empty list says why in the middle of the window." },
+        } },
+        { title = "Fixed", items = {
+            { 0, "|cffffffffClicking the auction house where it overlaps Gear Advisor|r no longer brings Gear Advisor forward." },
+        } },
+    } },
     { version = "2.28.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffSettings themes.|r Choose Royal or Classic under General > Style Studio, then reload the UI. The choice applies to all characters. Royal adds gold trim, violet panels and an illustrated Swing Timer page. Classic restores the original window and animated hourglass." },

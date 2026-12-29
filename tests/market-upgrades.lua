@@ -191,7 +191,7 @@ assert(p and p:IsShown(), 'panel opens')
 assert(p.rows[1].shown and p.rows[1].header and p.rows[1].name.text == 'Chest', 'group header row')
 assert(p.rows[2].shown and p.rows[2].itemID == 4 and not p.rows[3].shown)
 assert(p.status.text:find('Loading item data %(1 left%)'), p.status.text)
-assert(p.content.height == 2 * 22, 'scroll content counts header rows')
+assert(p.content.height == 2 * 26, 'scroll content counts header rows')
 p:Hide()
 -- many results across slots: content grows past the viewport, scroll position clamped when the list shrinks
 local big, slotsList = {}, { 'INVTYPE_HEAD', 'INVTYPE_NECK', 'INVTYPE_SHOULDER', 'INVTYPE_CLOAK' }
@@ -202,7 +202,7 @@ end
 worn = {}
 Seed(big)
 p:Show()
-assert(p.content.height == 36 * 22 and p.rows[36].shown and not p.rows[37].shown, p.content.height)
+assert(p.content.height == 36 * 26 and p.rows[36].shown and not p.rows[37].shown, p.content.height)
 p.scroll:SetVerticalScroll(500)
 Seed({ [4] = 5 * G })
 M:RefreshUpgrades()
@@ -213,12 +213,12 @@ M:HideUpgrades(); assert(not p:IsShown())
 AuctionHouseFrame = nil
 M.upgradePanel = nil
 Seed({ [4] = 5 * G })
-local points = {}
 local origFrame = Frame
 Frame = function()
     local f = origFrame()
-    function f:ClearAllPoints() points = {} end
-    function f:SetPoint(...) points[#points + 1] = { ... } end
+    f.points = {}
+    function f:ClearAllPoints() self.points = {} end
+    function f:SetPoint(...) self.points[#self.points + 1] = { ... } end
     function f:GetPoint() return 'TOPLEFT', UIParent, 'BOTTOMLEFT', 120, 340 end
     function f:StartMoving() self.moving = true end
     function f:StopMovingOrSizing() self.moving = false end
@@ -226,7 +226,7 @@ Frame = function()
 end
 M:ToggleUpgrades()
 local q = M.upgradePanel
-assert(q:IsShown() and points[1][1] == 'CENTER', 'opens centred with no auction house and no saved position')
+assert(q:IsShown() and q.points[1][1] == 'CENTER', 'opens centred with no auction house and no saved position')
 assert(UISpecialFrames[#UISpecialFrames] == 'TempusUpgradePanel', 'Escape closes it')
 assert(q.rows[2].itemID == 4, 'lists saved prices without the auction house')
 q.OnDragStop(q)
@@ -234,7 +234,7 @@ local saved = T.db.market.upgradePos
 assert(saved and saved[1] == 'TOPLEFT' and saved[3] == 120 and saved[4] == 340, 'dragged position is saved')
 q.close.OnClick(); assert(not q:IsShown(), 'close button hides it')
 M:ToggleUpgrades()
-assert(points[1][1] == 'TOPLEFT' and points[1][4] == 120, 'reopens where it was left')
+assert(q.points[1][1] == 'TOPLEFT' and q.points[1][4] == 120, 'reopens where it was left')
 -- closing the auction house does not close it
 M:EnsureFrame(); local ah = M.frame
 ah.OnEvent(ah, 'AUCTION_HOUSE_CLOSED')
@@ -243,7 +243,7 @@ assert(q:IsShown(), 'stays open after the auction house closes')
 q:Hide(); T.db.market.upgradePos = false
 AuctionHouseFrame = Frame(); AuctionHouseFrame.shown = true
 M:ToggleUpgrades()
-assert(points[1][1] == 'TOPLEFT' and points[1][2] == AuctionHouseFrame and points[1][3] == 'TOPRIGHT', 'docks beside the AH when open')
+assert(q.points[1][1] == 'TOPLEFT' and q.points[1][2] == AuctionHouseFrame and q.points[1][3] == 'TOPRIGHT', 'docks beside the AH when open')
 
 -- hovering a row fills the detail pane (no tooltip), a header does not, refresh keeps it in sync
 M.upgradePanel = nil; AuctionHouseFrame = nil
@@ -307,65 +307,98 @@ do
     Seed({ [4] = 5 * G })
 end
 
--- beside the auction house the window sits one layer below it, so the auction house and its buy
--- confirmation cover it; alone it stays above everything
+-- the window opens in front of everything, steps back when another window is clicked or opened, and comes
+-- forward again when it is clicked or nothing is left in front of it
 do
-    local hooks, ah = {}, Frame()
-    ah.GetFrameStrata = function() return 'MEDIUM' end
-    ah.HookScript = function(_, name, fn) hooks[name] = fn end
+    local function Window(name, strata, parent)
+        local w = Frame()
+        w.hooks, w.shown, w.BuyDialog = {}, true, false
+        w.GetFrameStrata = function() return strata end
+        w.HookScript = function(self, event, fn) self.hooks[event] = fn end
+        w.IsVisible = function(self) return self.shown end
+        w.IsToplevel = function() return name ~= nil end
+        w.IsForbidden = function() return false end
+        w.GetName = function() return name end
+        w.GetParent = function() return parent or UIParent end
+        return w
+    end
+    local ah, options, bar = Window('AuctionHouseFrame', 'MEDIUM'), Window('TempusOptionsFrame', 'DIALOG'), Window(nil, 'MEDIUM')
+    local row, ahButton = Window(nil, 'FULLSCREEN', pr), Window(nil, 'MEDIUM', ah)
+    local down, focus, raised, panelHook = false, nil, 0, nil
+    tContains = function(t, v) for _, x in ipairs(t) do if x == v then return true end end return false end
+    IsMouseButtonDown = function(button) return button == 'LeftButton' and down end
+    GetMouseFoci = function() return { focus } end
+    ShowUIPanel = function() end
+    hooksecurefunc = function(name, fn) assert(name == 'ShowUIPanel'); panelHook = fn end
     pr.SetFrameStrata = function(self, s) self.strata = s end
-    pr.SetToplevel = function(self, on) self.toplevel = on end
-    M.hookedAH = nil
-    AuctionHouseFrame = nil
-    M:ApplyPanelStrata()
-    assert(pr.strata == 'FULLSCREEN' and pr.toplevel, 'above everything without the auction house')
-    AuctionHouseFrame = ah; ah.shown = true
-    M:HookAuctionHouse(); M:HookAuctionHouse()
-    M:ApplyPanelStrata()
-    assert(pr.strata == 'LOW' and pr.toplevel == false, 'one layer under the auction house')
-    ah.shown = false; hooks.OnHide(ah)
-    assert(pr.strata == 'FULLSCREEN' and pr.toplevel, 'back on top when the auction house closes')
-    ah.shown = true; hooks.OnShow(ah)
-    assert(pr.strata == 'LOW', 'and under it again when it opens')
-    ah.GetFrameStrata = function() return 'HIGH' end
-    M:ApplyPanelStrata(); assert(pr.strata == 'MEDIUM', 'follows the auction house layer')
-    -- clicking the window brings it to the front; clicking the auction house, or its buy confirmation
-    -- opening, puts it back under
-    ah.GetFrameStrata = function() return 'MEDIUM' end
-    ah.shown = true; M:ApplyPanelStrata()
-    local down, overPanel, overAH, raised = false, false, false, 0
-    IsMouseButtonDown = function() return down end
-    pr.IsMouseOver = function() return overPanel end
-    ah.IsMouseOver = function() return overAH end
     pr.Raise = function() raised = raised + 1 end
-    ah.BuyDialog = false         -- the stub answers any unset key with a function; a real frame answers nil
-    M:TrackFront(pr); assert(pr.strata == 'LOW', 'no click, no change')
-    overPanel, down = true, true
-    M:TrackFront(pr)
-    assert(pr.strata == 'FULLSCREEN' and pr.toplevel and raised == 1, 'a click on the window brings it to the front')
-    M:TrackFront(pr); assert(raised == 1, 'holding the button does not raise again')
-    down, overPanel = false, false
-    M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN', 'it stays in front after the click')
-    down, overAH = true, true
-    M:TrackFront(pr); assert(pr.strata == 'LOW', 'a click on the auction house puts it back under')
-    down, overAH = false, false
-    overPanel, down = true, true; M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN')
-    down = false
-    ah.BuyDialog = { IsShown = function() return true end }
+    local function Press(on) focus, down = on, true; M:TrackFront(pr) end
+    local function Release() down = false; M:TrackFront(pr) end
+    local function Click(on) Press(on); Release() end
+
+    AuctionHouseFrame, TempusOptionsFrame = ah, options
+    pr:Hide(); pr:Show()
+    assert(pr.strata == 'FULLSCREEN' and raised == 1, 'opens in front, beside the auction house too')
+    focus, down = ah, true; M:TrackFront(pr)
+    assert(pr.strata == 'FULLSCREEN', 'the press that opened it does not send it back')
+    Release(); assert(pr.strata == 'FULLSCREEN', 'and it stays in front with no click')
+    Click(bar); assert(pr.strata == 'FULLSCREEN', 'an action bar is not a window')
+    Click(nil); assert(pr.strata == 'FULLSCREEN', 'nor is the world')
+    Click(ahButton); assert(pr.strata == 'LOW', 'a click inside the auction house puts it under')
+    Click(options); assert(pr.strata == 'LOW', 'a click on a higher window does not lift it over the auction house')
+    Click(row); assert(pr.strata == 'FULLSCREEN' and raised == 2, 'a click on a row brings it to the front')
+    Press(row); M:TrackFront(pr); focus = ah; M:TrackFront(pr)
+    assert(pr.strata == 'FULLSCREEN' and raised == 2, 'dragging it across the auction house changes nothing')
+    Release()
+
+    -- a window that closes gives the place back, once no other is left in front
+    Click(ah); Click(options)
+    ah.shown = false; M:TrackFront(pr); assert(pr.strata == 'HIGH', 'still under the settings window')
+    options.shown = false; M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN', 'in front once both are closed')
+
+    -- a window that opens goes in front
+    options.shown = true; options.hooks.OnShow(options); assert(pr.strata == 'HIGH', 'the settings window opening')
+    options.shown = false; M:TrackFront(pr)
+    local character = Window('CharacterFrame', 'MEDIUM')
+    character.shown = false; panelHook(character); assert(pr.strata == 'FULLSCREEN', 'a panel the game refused to open')
+    character.shown = true; panelHook(character); assert(pr.strata == 'LOW', 'a game panel opening')
+    character.shown = false; M:TrackFront(pr)
+
+    -- the buy confirmation is never covered
+    ah.shown = true
+    local buying = true
+    ah.BuyDialog = { IsShown = function() return buying end }
     M:TrackFront(pr); assert(pr.strata == 'LOW', 'the buy confirmation opening puts it under')
-    down = true; M:TrackFront(pr); assert(pr.strata == 'LOW', 'and a click on the window does not cover the confirmation')
-    ah.BuyDialog.IsShown = function() return false end
-    M:TrackFront(pr); assert(pr.strata == 'FULLSCREEN', 'once the confirmation is gone a click brings it forward')
-    down, overPanel = false, false
-    ah.shown = false; hooks.OnHide(ah); ah.shown = true; hooks.OnShow(ah)
-    assert(pr.strata == 'LOW', 'the auction house opening resets it to under')
-    IsMouseButtonDown, pr.IsMouseOver, ah.IsMouseOver, ah.BuyDialog = nil, nil, nil, nil
-    pr:Hide(); ah.shown = false; pr:Show()
-    assert(pr.strata == 'FULLSCREEN', 'opening it with the auction house closed')
-    ah.shown = true; pr:Hide(); pr:Show()
-    assert(pr.strata == 'LOW', 'opening it beside the auction house, by any route')
-    AuctionHouseFrame, M.hookedAH = nil, nil
-    pr.SetFrameStrata, pr.SetToplevel = nil, nil
+    Click(row); assert(pr.strata == 'LOW', 'and a click does not cover the confirmation')
+    buying = false
+    Click(row); assert(pr.strata == 'FULLSCREEN', 'once it is gone a click brings it forward')
+
+    -- the button and the command: forward when it is under something, closed when it is in front
+    Click(ah); M:ToggleUpgrades()
+    assert(pr:IsShown() and pr.strata == 'FULLSCREEN', 'under a window it comes forward')
+    Press(ahButton); assert(pr.strata == 'LOW')
+    M:ToggleUpgrades(); assert(not pr:IsShown(), 'in front, the auction house button closes it')
+    down = false
+    options.hooks.OnShow(options); assert(pr.strata == 'LOW', 'a closed window is left alone')
+    pr:Show(); assert(pr.strata == 'FULLSCREEN', 'and it opens in front again')
+    AuctionHouseFrame, TempusOptionsFrame, ShowUIPanel, hooksecurefunc, GetMouseFoci, tContains = nil, nil, nil, nil, nil, nil
+    IsMouseButtonDown = function() return false end
+    pr.SetFrameStrata, pr.Raise = nil, nil
+end
+
+-- it opens on the best deal, which gives way to a better one until an item is picked
+do
+    local function Item(key, rank) return { id = 4, key = key, loc = 'INVTYPE_CHEST', price = 1, gain = 1, score = 1, rank = rank, level = 60 } end
+    local listed, realAll = {}, M.FindAll
+    M.FindAll = function() return listed, 0, 0, 0, nil, 0, 0, 0 end
+    pr:Hide()
+    listed = { Item('a', 1), Item('b', 3) }
+    pr:Show(); assert(M.detailEntry.key == 'b', 'the best deal, not the first row')
+    listed = { Item('a', 1), Item('b', 3), Item('c', 9) }
+    M:RefreshUpgrades(); assert(M.detailEntry.key == 'c' and not M.pinnedKey, 'a better one that loads later takes over')
+    rawset(pr.rows[2], 'header', false)
+    pr.rows[2].OnEnter(pr.rows[2]); M:RefreshUpgrades(); assert(M.detailEntry.key == 'a', 'not once you looked at one')
+    M.FindAll = realAll
 end
 -- auction house filters: read from g_auctionHouseFilters, applied before the cap
 Enum = Enum or {}
@@ -808,11 +841,11 @@ assert(M.SourceLine(by[710]):find('Materials about', 1, true) and M.SourceLine(b
 assert(M.SourceLine({ source = 'craft', learned = false, where = 'Trainer', profession = 'Tailoring' }):find('Recipe not learned: Trainer (Tailoring)', 1, true))
 assert(M.SourceLine({ source = 'craft', who = 'Stomp', profession = 'Tailoring' }):find('Material cost unknown', 1, true))
 assert(M.SourceLine({ source = 'alt', who = 'Stomp' }) == 'Held by Stomp' and M.SourceLine(by[700]) == nil)
-assert(M.ActionLabel(by[700]) == 'Find' and M.ActionLabel(by[711]) == 'Equip' and M.ActionLabel({ source = 'bank' }) == nil)
+assert(M.ActionLabel(by[700]) == 'Find at the auction house' and M.ActionLabel(by[711]) == 'Equip' and M.ActionLabel({ source = 'bank' }) == nil)
 assert(M.ActionLabel(by[710]) == nil, 'no Professions window to open')
 local opened = {}
 T.Professions = { Window = { Open = function(name) opened[#opened + 1] = name end, SetTab = function(tab) opened[#opened + 1] = tab end } }
-assert(M.ActionLabel(by[710]) == 'Recipes' and M.ActionLabel({ source = 'craft', who = 'Stomp' }) == nil, "another character's recipe is not yours to open")
+assert(M.ActionLabel(by[710]) == 'Show recipes' and M.ActionLabel({ source = 'craft', who = 'Stomp' }) == nil, "another character's recipe is not yours to open")
 M:ActOn(by[710])
 assert(table.concat(opened, ',') == 'Blacksmithing,recipes')
 local equippedLink, equippedSlot
@@ -845,9 +878,9 @@ local d = ps.detail
 assert(d.buy.head.text:find('^You own  ') and d.buy.extra.text:find('In your bags', 1, true) and d.find.text.text == 'Equip', d.buy.head.text)
 assert(d.buy.extra.text:find('Breaks a set: you wear 2 pieces', 1, true) and d.buy.extra.text:find('Defias: 3 of it worn with this', 1, true), 'what the score leaves out is said')
 ps.rows[5].OnEnter(ps.rows[5])
-assert(d.buy.head.text:find('^Crafting  ') and d.find.text.text == 'Recipes')
+assert(d.buy.head.text:find('^Crafting  ') and d.find.text.text == 'Show recipes')
 ps.rows[4].OnEnter(ps.rows[4])
-assert(d.buy.head.text:find('^Buying  ') and d.find.text.text == 'Find')
+assert(d.buy.head.text:find('^Buying  ') and d.find.text.text == 'Find at the auction house')
 ps.sources[3].OnClick()
 assert(T.db.market.upgradeSource == 'CRAFT' and ps.rows[2].itemID == 710 and not ps.rows[3].shown, 'one source at a time')
 ps.sources[1].OnClick()

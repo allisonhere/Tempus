@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.29.0
+
+### Changed
+- **Gear Advisor opens in front.** It used to open under the auction house, and over everything else it stayed on top. It now always opens in front, and goes behind another window when you click or open that window. Click Gear Advisor to bring it forward again. The auction house's buy confirmation is never covered.
+- **Gear Advisor window.** The window opens on the best upgrade in the list instead of an empty pane. The details lead with how much better the item is and what it costs, then the stats that change, and the button (Find at the auction house, Equip or Show recipes) stays in view while you scroll. The title row shows which build the scores are for, thin bars show when a list scrolls, and an empty list says why in the middle of the window.
+
+### Fixed
+- **Clicking the auction house where it overlaps Gear Advisor** no longer brings Gear Advisor forward.
+
 ## 2.28.0
 
 ### Added

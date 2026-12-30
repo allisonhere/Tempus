@@ -1,6 +1,6 @@
 # Tempus UI
 
-Tempus is a complete interface for **Warcraft Forever**, with **Suit Yourself**, its companion addon that finds your next gear upgrade. Its frames, bags, map and combat displays share one look. Each part is a module, so you can use all of it or switch off what you don't want.
+Tempus is a complete interface for **Warcraft Forever**. It comes with two companion addons: **Suit Yourself** finds your next gear upgrade, and **Reel Catchy** takes care of fishing. Its frames, bags, map and combat displays share one look. Each part is a module, so you can use all of it or switch off what you don't want.
 
 Forever hides health, auras and range from addons during combat. Tempus is built around that limit, so your health bars and auras keep updating in the middle of a fight.
 
@@ -15,7 +15,17 @@ Scan the auction house once, then type `/tempus gear` anywhere to see your chara
 - **Scores where you need them.** Item tooltips and group loot rolls show how much an item helps you, such as `+4.2%`. Scores use community stat weights, so treat them as estimates.
 - **Beside the auction house.** Pop it out into a window of its own with `/suit`.
 
-Suit Yourself is a separate addon that Tempus uses. The CurseForge app installs it for you, and it also works without Tempus.
+### Reel Catchy: fishing without the fuss
+
+Double-click the water to cast. Reel Catchy can put on a lure first and turn up the splash so you hear the bite, and it puts your sound back when you stop.
+
+- **Remember every catch.** See what you caught in each place, with a map of your best spots and the pools you have found.
+- **Follow your session.** A live dashboard shows catches per hour, bite times and streaks, and the journal keeps your totals.
+- **Dress for it.** Build a fishing outfit and swap it with one click.
+
+Its settings and records are pages in the Tempus window. Type `/ca` to open them.
+
+Both are separate addons that the CurseForge app installs along with Tempus. Each one also works without it.
 
 ### Party and raid frames, ready for healers
 
@@ -65,7 +75,7 @@ Type `/tempus prof` for a leveling guide, trainer locations you can click to set
 
 ## Getting started
 
-1. Install Tempus and log in. If you install addons by hand, install Suit Yourself too. The first-run setup helps you pick modules, UI scale and a layout.
+1. Install Tempus and log in. If you install addons by hand, install Suit Yourself and Reel Catchy too. The first-run setup helps you pick modules, UI scale and a layout.
 2. Type `/tempus` to change settings, or `/tempus unlock` to move things around.
 3. For gear upgrades, open the auction house and click **Scan prices**.
 

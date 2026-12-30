@@ -3,7 +3,7 @@
 ## 3.0.0
 
 ### Changed
-- **Gear Advisor is now Suit Yourself, an addon of its own.** Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed everything works as before: its settings are in this window under Suit Yourself, and `/tempus gear` still opens it. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features.
+- **Gear Advisor is now Suit Yourself, an addon of its own.** Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself. `/tempus gear` opens your character there, and `/suit` opens it in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features.
 
 ## 2.30.0
 

@@ -29,7 +29,7 @@ assert(T.Market == suit.Market and T.GearAdvisor == suit.GearAdvisor and T.StatT
 T:StartSuitYourself()
 assert(TempusDB.auctions == nil and TempusDB.altGear == nil and #said == 0 and T.Market)
 for _, text in ipairs({ "gear", "gearplan 50", "judge raid |Hitem:1|h[Big Axe]|h", "gearreport" }) do SlashCmdList.TEMPUS(text) end
-assert(table.concat(ran, ";") == " ;plan 50;judge raid |Hitem:1|h[Big Axe]|h;report ", table.concat(ran, ";"))
+assert(table.concat(ran, ";") == "page ;plan 50;judge raid |Hitem:1|h[Big Axe]|h;report ", table.concat(ran, ";"))
 
 -- turned off under Modules: as if it were not there
 suit.db, suit.switchedOff = nil, true

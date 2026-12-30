@@ -791,7 +791,7 @@ local HELP = {
     { "install", "run the first-time setup again" },
     { "shop <item> <amount>", "add to your shopping list (also: shop remove <item>, shop clear)" },
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
-    { "gear", "open Suit Yourself, your next gear upgrades from the last auction scan (works anywhere; also /suit)" },
+    { "gear", "the Suit Yourself page of this window: your next gear upgrades from the last auction scan (/suit opens it in a window of its own)" },
     { "judge [party|raid|guild] <item>", "score an item for your build, or ask your group how much it helps each member (also: judge alts)" },
     { "prof [profession] [skill]", "the Professions page of this window: a leveling plan, guide, recipes and shopping list for each profession" },
     { "swing", "repeat the last fight's swing summary" },
@@ -820,7 +820,7 @@ function T:PrintHelp(topic)
 end
 
 -- Commands that belong to Suit Yourself now, by the name they had here.
-local SUIT_COMMANDS = { gear = "", upgrades = "", deals = "", gearplan = "plan", judge = "judge", score = "judge", gearreport = "report",
+local SUIT_COMMANDS = { gear = "page", upgrades = "page", deals = "page", gearplan = "plan", judge = "judge", score = "judge", gearreport = "report",
     gearprobe = "probe", gearstats = "stats", gearsig = "sig", geartree = "tree" }
 
 SLASH_TEMPUS1, SLASH_TEMPUS2 = "/tempus", "/bt"

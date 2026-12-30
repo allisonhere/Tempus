@@ -59,7 +59,7 @@ Every settings page has a live preview. Unlock the UI to drag any element into p
 
 ## Gear: the Suit Yourself addon
 
-Gear upgrades, auction prices, gear scores and stat tooltips are in **Suit Yourself**, an addon of their own that also works without Tempus. With both installed its settings are a section of the Tempus window, `/tempus gear` opens it, the bags mark upgrades by its scores, and Professions uses its auction prices. **General > Modules** can switch it off. Without it, Tempus still runs: the bag arrows compare item levels and Professions uses vendor prices.
+Gear upgrades, auction prices, gear scores and stat tooltips are in **Suit Yourself**, an addon of their own that also works without Tempus. With both installed, your character, the list of upgrades and its settings are a section of the Tempus window (`/tempus gear` opens it, `/suit` opens it in a window of its own), the bags mark upgrades by its scores, and Professions uses its auction prices. **General > Modules** can switch it off. Without it, Tempus still runs: the bag arrows compare item levels and Professions uses vendor prices.
 
 ## Professions
 
@@ -77,7 +77,7 @@ Copy the `Tempus` folder into `World of Warcraft/_classic_/Interface/AddOns/` (o
 | `/tempus unlock` / `lock` | Show / hide the boxes for dragging elements |
 | `/tempus install` | Run the first-run setup again |
 | `/tempus test` | Preview buff displays with sample auras |
-| `/tempus gear` | Open Suit Yourself, your next gear upgrades (same as `/suit`) |
+| `/tempus gear` | Open the Suit Yourself page, your next gear upgrades (`/suit` opens it in its own window) |
 | `/tempus judge [party\|raid\|guild] <item>` | Score an item for your build, or ask your group how much it helps each member |
 | `/tempus prof [profession] [skill]` | Open the Tempus window on Professions, on a profession and a level to plan to when given (`/tempus prof engineering 150`) |
 | `/tempus gearplan [gold]` | List the best set of gear to buy for that much gold (default: your Budget plan setting, or all your gold). Nothing is bought |

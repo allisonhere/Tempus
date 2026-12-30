@@ -19,7 +19,8 @@ Run this checklist on both interface versions listed in `Tempus.toc`. Start with
 
 ## Suit Yourself
 
-- With both addons: `/tempus gear` and `/suit` open the same window, the settings window has a Suit Yourself section, bags show upgrade arrows, and prices scanned before the update are still there. No tooltip line shows twice.
+- With both addons: `/tempus gear` opens the Character page under Suit Yourself, and All upgrades is below it. **Pop out** and `/suit` open the window, the page says so, and closing the window brings the view back. In All upgrades, click an item and go back. Check Royal and Classic.
+- Bags show upgrade arrows, and prices scanned before the update are still there. No tooltip line shows twice.
 - Turn it off under General > Modules and reload: no prices, scores or stat lines on tooltips, and no Lua errors (`/tempus log`). Turn it on again.
 - Turn the Suit Yourself addon off in the AddOns list: Tempus says once that it is missing, `/tempus gear` explains it, and the bags and Professions still work.
 - Turn Tempus off instead: `/suit` and `/suit settings` work alone.

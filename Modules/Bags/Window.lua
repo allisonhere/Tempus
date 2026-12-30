@@ -300,7 +300,7 @@ local function SectionHeader(self, index)
     return header
 end
 
--- The arrow marks gear that makes your character better by Gear Advisor's stat weights for your build, so
+-- The arrow marks gear that makes your character better by Suit Yourself's stat weights for your build, so
 -- a higher item level with worse stats for you gets none. Without a verdict (no weights for the class, item
 -- data not loaded) it falls back to comparing item levels.
 function Window:IsUpgrade(record)

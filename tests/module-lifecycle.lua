@@ -19,6 +19,7 @@ end
 
 local T = {}
 assert(loadfile("Core/Core.lua"))("Tempus", T)
+assert(loadfile("Core/SuitYourself.lua"))("Tempus", T)
 T.Options = { InitBlizzardPanel = function() end, Refresh = function() end }
 T.InitMinimapButton = function() end
 

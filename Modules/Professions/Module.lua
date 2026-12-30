@@ -100,7 +100,7 @@ T:RegisterPage("professions", { key = "profession_options", label = "Reminders",
     p:Section("Trainer reminders", "Tempus watches your profession skills and tells you when a trainer has a new rank for you.")
     p:Check(cfg, "reminders", "Remind me to visit a trainer", "When your skill is high enough to learn the next rank (Journeyman at 50, Expert at 125, Artisan at 200), Tempus says so in chat once per session.")
     p:Section("How the planner works", "The Planner & guide page holds every profession you have. /tempus prof opens it, and /tempus prof engineering 150 opens it on a profession and a level to plan to.")
-    p:Paragraph("Tempus reads a profession's recipes each time its window opens, so open each one once. Costs come from your last auction scan (Convenience > Gear Report), or about four times a vendor's buyback price for vendor goods, less what the finished items resell for.")
+    p:Paragraph("Tempus reads a profession's recipes each time its window opens, so open each one once. Costs come from your last auction scan (Suit Yourself > Gear Report), or about four times a vendor's buyback price for vendor goods, less what the finished items resell for.")
     p:Paragraph("The plan is an estimate. The game shows the color of a recipe now, not the colors ahead, and does not publish skill-up chances, so Tempus uses the usual figures (orange always, yellow about three times in four, green about one in four).")
 end })
 

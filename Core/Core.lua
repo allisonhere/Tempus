@@ -748,6 +748,7 @@ loader:SetScript("OnEvent", function(self, event, arg)
         T.db = TempusDB.profiles[name]
         T:ApplyAccent()             -- before any module draws
         T:BuildNativeFormatters()
+        T:StartSuitYourself()
         EachModule("OnEnable")
         if T.Movers then T.Movers:Refresh() end
         T:InitMinimapButton()
@@ -790,7 +791,7 @@ local HELP = {
     { "install", "run the first-time setup again" },
     { "shop <item> <amount>", "add to your shopping list (also: shop remove <item>, shop clear)" },
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
-    { "gear", "open Gear Advisor, the best gear deals from your last auction scan (works anywhere; also /tempus upgrades)" },
+    { "gear", "open Suit Yourself, your next gear upgrades from the last auction scan (works anywhere; also /suit)" },
     { "judge [party|raid|guild] <item>", "score an item for your build, or ask your group how much it helps each member (also: judge alts)" },
     { "prof [profession] [skill]", "the Professions page of this window: a leveling plan, guide, recipes and shopping list for each profession" },
     { "swing", "repeat the last fight's swing summary" },
@@ -818,6 +819,10 @@ function T:PrintHelp(topic)
     if topic ~= "dev" then T:Print("  |cff%s/tempus help dev|r  troubleshooting commands", T.accentHex) end
 end
 
+-- Commands that belong to Suit Yourself now, by the name they had here.
+local SUIT_COMMANDS = { gear = "", upgrades = "", deals = "", gearplan = "plan", judge = "judge", score = "judge", gearreport = "report",
+    gearprobe = "probe", gearstats = "stats", gearsig = "sig", geartree = "tree" }
+
 SLASH_TEMPUS1, SLASH_TEMPUS2 = "/tempus", "/bt"
 local fullMsg
 SlashCmdList.TEMPUS = function(msg)
@@ -835,36 +840,14 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "tickdebug" then
         if T.Ticker and T.Ticker.Debug then for _, line in ipairs(T.Ticker.Debug()) do T:Print("%s", line) end
         else T:Print("the Resource ticker module is not loaded.") end
-    elseif msg == "gearprobe" then
-        if T.Market and T.Market.GearProbe then for _, line in ipairs(T.Market.GearProbe()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
-    elseif msg == "gearplan" then
-        if T.Market and T.Market.PrintPlan and T:ModuleEnabled("market") then
-            T.Market:PrintPlan(tonumber((fullMsg or ""):match("[Gg][Ee][Aa][Rr][Pp][Ll][Aa][Nn]%s+([%d%.]+)")))
-        else T:Print("turn on the Auction values module to use the gear plan.") end
-    elseif msg == "geartree" then
-        if T.Market and T.Market.GearTree then for _, line in ipairs(T.Market.GearTree()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
-    elseif msg == "gearreport" then
-        T:StartGearReport()
-    elseif msg == "gearreportwindow" then
-        T:ShowShare("gearreport")
-    elseif msg == "gearsig" then
-        if T.Market and T.Market.GearSig then for _, line in ipairs(T.Market.GearSig()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
-    elseif msg == "gearstats" then
-        if T.Market and T.Market.GearStats then for _, line in ipairs(T.Market.GearStats()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
+    elseif SUIT_COMMANDS[msg] then
+        T:SuitYourself(SUIT_COMMANDS[msg] .. " " .. ((fullMsg or ""):match("^%s*%S+%s*(.*)$") or ""))
     elseif msg == "cddebug" then
         if T.Cooldowns and T.Cooldowns.Debug then for _, line in ipairs(T.Cooldowns.Debug()) do T:Print("%s", line) end
         else T:Print("the Cooldowns module is not loaded.") end
     elseif msg == "tddebug" then
         if T.TargetDebuffs and T.TargetDebuffs.Debug then for _, line in ipairs(T.TargetDebuffs.Debug()) do T:Print("%s", line) end
         else T:Print("the Target debuff timeline module is not loaded.") end
-    elseif msg == "judge" or msg == "score" then
-        if T.GearAdvisor and T.GearAdvisor.Module and T:ModuleEnabled("gearjudge") then
-            T.GearAdvisor.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
-        else T:Print("turn on the Gear scores module to use /tempus judge.") end
     elseif msg == "planprobe" then
         if T.Professions and T.Professions.Scan then for _, line in ipairs(T.Professions.Scan.Probe()) do T:Print("%s", line) end
         else T:Print("the Professions module is not loaded.") end
@@ -872,9 +855,6 @@ SlashCmdList.TEMPUS = function(msg)
         if T.Professions and T.Professions.Module and T:ModuleEnabled("professions") then
             T.Professions.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
         else T:Print("turn on the Professions module to use /tempus prof.") end
-    elseif msg == "gear" or msg == "upgrades" or msg == "deals" then
-        if T.Market and T.Market.ToggleUpgrades and T:ModuleEnabled("market") then T.Market:ToggleUpgrades()
-        else T:Print("turn on the Auction values module to use Gear Advisor.") end
     elseif msg == "reset" then
         T:ConfirmReset()
     elseif msg == "undo" then

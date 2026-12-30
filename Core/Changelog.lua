@@ -1,6 +1,11 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "3.0.0", sections = {
+        { title = "Changed", items = {
+            { 0, "|cffffffffGear Advisor is now Suit Yourself, an addon of its own.|r Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed everything works as before: its settings are in this window under Suit Yourself, and |cff9fd6ff/tempus gear|r still opens it. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features." },
+        } },
+    } },
     { version = "2.30.0", sections = {
         { title = "Added", items = {
             { 0, "|cffffffffYour character in Gear Advisor.|r Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click a slot to list everything that would improve it, including weaker items that cost less, by best value, cheapest or biggest gain; hover one to compare it and see it on your character, or click it to keep it on. Rank the five by biggest gain or by best value for your gold. |cffffffffList|r at the top brings back the full list, and Tempus remembers which one you used last." },

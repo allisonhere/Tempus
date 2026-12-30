@@ -240,13 +240,13 @@ end
 
 -- The entry on show for the slot you are looking at: while a slot is open, the option under the mouse, else
 -- the one you clicked, else the slot's best.
-local function Current(ignoreMouse)
+local function Current()
     local slot = O.selected
     if not slot then return nil end
     if O.pinned then
         local clicked
         for _, e in ipairs(O.options[slot] or {}) do
-            if e.key == O.peek and not ignoreMouse then return e end
+            if e.key == O.peek then return e end
             if e.key == O.choice then clicked = e end
         end
         if clicked then return clicked end
@@ -269,6 +269,7 @@ local function OnEnter(b)
     if b.entry then
         O.peek = b.entry.key
         O.Show()
+        O.frame.model.stale = true
     elseif b.slot and not O.pinned then
         O.selected, O.looked = b.slot, true
         O.Show()
@@ -279,11 +280,12 @@ local function OnLeave(b)
     if O.peek then
         O.peek = nil
         O.Show()
+        O.frame.model.stale = true
     end
 end
 
 -- A click on a slot opens it, and another goes back. A click on one of its options keeps that one, so the mouse
--- can cross others on its way to the buttons. The character tries on what is kept.
+-- can cross others on its way to the buttons. The character tries on the one under the mouse, else the one kept.
 local function OnClick(b)
     if b.entry then
         O.choice = O.choice ~= b.entry.key and b.entry.key or nil
@@ -366,6 +368,8 @@ local function BuildModel(f)
     model:SetScript("OnShow", function() O.worn = nil; O.Dress() end)
     model:SetScript("OnMouseDown", function(m) m.from = GetCursorPosition() end)
     model:SetScript("OnUpdate", function(m)
+        -- Going from one item to the next leaves the first and enters the second: dress once, for the last.
+        if m.stale then O.Dress() end
         if not m.from then return end
         if not IsMouseButtonDown("LeftButton") then m.from = nil return end
         local x = GetCursorPosition()
@@ -461,6 +465,7 @@ function O.Build(p)
         O.Fill()
         for _, b in ipairs(f.ranks) do if b.hl:IsShown() then O.peek = b.entry and b.entry.key end end
         O.Show()
+        f.model.stale = true
     end)
     f.none = S.Text(r, 12, S.C.muted)
     f.none:SetPoint("CENTER", r, "TOP", 0, -30 - LIST_ROWS * RANK_H / 2)
@@ -511,19 +516,25 @@ function O.Reset()
     if O.frame then O.Dress() end
 end
 
--- Put your worn gear on the character, and over it the upgrade that is kept. Only when either changed.
+-- Put your worn gear on the character, and over it the item on show for the open slot. Only when either changed.
 function O.Dress()
     local model = O.frame and O.frame.model
     if not (model and model:IsVisible()) then return end
+    model.stale = nil
     local links = {}
     for i, def in ipairs(SLOTS) do links[i] = Call(GetInventoryItemLink, "player", def[1]) or "" end
-    local kept = O.pinned and Current(true)
-    local try = kept and ItemLink(kept) or nil
+    local e = O.pinned and Current()
+    local try, slot = e and ItemLink(e) or nil, e and (e.slot or O.pinned) or nil
     local worn = table.concat(links, "/")
     if worn == O.worn and try == O.tried then return end
-    O.worn, O.tried = worn, try
-    model:SetUnit("player")
-    model:SetFacing(model.facing)
+    -- Another item for the same slot goes over the last one. Weapons start again from what you wear, because a
+    -- two-hander also empties the off hand.
+    local over = worn == O.worn and try and O.tried and slot == O.triedSlot and slot < 16
+    O.worn, O.tried, O.triedSlot = worn, try, slot
+    if not over then
+        model:SetUnit("player")
+        model:SetFacing(model.facing)
+    end
     if try and model.TryOn then pcall(model.TryOn, model, try) end
 end
 

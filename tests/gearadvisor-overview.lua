@@ -210,10 +210,20 @@ do
     f.sort.OnClick()
     assert(f.sort.text.text == "Cheapest first" and f.ranks[1].entry == heads[1] and refreshed == 0)
     f.ranks[1].OnEnter(f.ranks[1])
-    assert(f.stats[1][4].text:find("+1", 1, true) and shownModel[2] == "item:107", "hovering an option previews its stats")
-    f.ranks[1].OnLeave(f.ranks[1]); assert(f.stats[1][4].text:find("+7", 1, true), "leaving it goes back")
-    f.ranks[2].OnClick(f.ranks[2])
-    assert(f.stats[1][4].text:find("+2", 1, true) and shownModel[2] == "item:102" and #shownModel == 2, "a click keeps it and tries it on")
+    local function Tick() f.model.OnUpdate(f.model) end
+    local function On() return shownModel[#shownModel] end
+    Tick()
+    assert(f.stats[1][4].text:find("+1", 1, true) and On() == "item:101", "hovering an option previews its stats and its look")
+    local tries = #shownModel
+    f.ranks[1].OnLeave(f.ranks[1]); f.ranks[3].OnEnter(f.ranks[3]); Tick(); Tick()
+    assert(On() == "item:103" and #shownModel == tries + 1, "moving to the next one dresses once, without starting over")
+    f.ranks[3].OnLeave(f.ranks[3]); Tick()
+    assert(f.stats[1][4].text:find("+7", 1, true) and On() == "item:107", "leaving goes back to the slot's best")
+    f.ranks[2].OnEnter(f.ranks[2]); f.ranks[2].OnClick(f.ranks[2]); f.ranks[2].OnLeave(f.ranks[2]); Tick()
+    assert(f.stats[1][4].text:find("+2", 1, true) and On() == "item:102", "a click keeps it on")
+    f.ranks[4].OnEnter(f.ranks[4]); Tick(); assert(On() == "item:104", "others can still be tried")
+    f.right.OnMouseWheel(f.right, -1); Tick(); assert(On() == "item:105", "scrolling tries on what comes under the mouse")
+    f.right.OnMouseWheel(f.right, 1); f.ranks[4].OnLeave(f.ranks[4]); Tick(); assert(On() == "item:102", "and leaving returns to the kept one")
     f.act.OnClick(); assert(acted == heads[2], "the button acts on the kept one")
     -- the wheel stops at both ends
     for _, b in ipairs(f.ranks) do b.hl:Hide() end
@@ -226,6 +236,16 @@ do
     assert(f.head.text == "Head: 1 found" and f.stats[1][4].text:find("+7", 1, true) and not f.thumb.shown, "a choice that is gone gives way to the best")
     O.Refresh(panel, { two }); assert(f.none.shown and f.none.text:find("Nothing better") and f.more.shown, "nothing left: it says so, with the way back")
     f.more.OnClick(); assert(not O.pinned and f.head.text == "Upgrade next" and #shownModel == 1)
+    -- weapons start again from what you wear, so an off hand a two-hander took off comes back
+    local mace = Entry(120, "INVTYPE_WEAPONMAINHAND", 2, 16, { 16 })
+    stats["item:120"] = { ITEM_MOD_STRENGTH_SHORT = 9 }
+    O.Refresh(panel, { two, mace })
+    Slot(16).OnClick(Slot(16)); assert(shownModel[2] == "item:5")
+    local row
+    for _, b in ipairs(f.ranks) do if b.entry == mace then row = b end end
+    row.OnEnter(row); Tick()
+    assert(#shownModel == 2 and shownModel[2] == "item:120", "worn gear first, then only the mace")
+    row.OnLeave(row); Slot(16).OnClick(Slot(16)); Tick(); assert(#shownModel == 1, "closing the slot puts your own gear back")
     -- a ring for the other finger is compared with the ring it would replace
     worn[11], worn[12] = "item:30", "item:31"
     stats["item:30"], stats["item:31"], stats["item:3"] = { ITEM_MOD_STRENGTH_SHORT = 9 }, { ITEM_MOD_STRENGTH_SHORT = 1 }, { ITEM_MOD_STRENGTH_SHORT = 5 }

@@ -146,6 +146,7 @@ local capped = M:FindUpgrades()
 local perGroup = {}
 for _, e in ipairs(capped) do perGroup[M.GroupKey(e.loc)] = (perGroup[M.GroupKey(e.loc)] or 0) + 1 end
 assert(perGroup.head == 8 and perGroup.waist == 1 and perGroup.back == 1, 'pricey slots still appear next to a crowded one')
+assert(#M:FindUpgrades(nil, nil, math.huge) == 23, 'the Character view gets every one')
 
 -- list is capped
 local many = {}

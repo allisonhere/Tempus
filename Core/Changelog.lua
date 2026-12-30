@@ -3,7 +3,7 @@ local _, T = ...
 T.changelog = {
     { version = "2.30.0", sections = {
         { title = "Added", items = {
-            { 0, "|cffffffffYour character in Gear Advisor.|r Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click it to keep it there and see the item on your character. Rank by biggest gain or by best value for your gold. |cffffffffList|r at the top brings back the full list, and Tempus remembers which one you used last." },
+            { 0, "|cffffffffYour character in Gear Advisor.|r Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click a slot to list everything that would improve it, including weaker items that cost less, by best value, cheapest or biggest gain; hover one to compare it, or click it to see it on your character. Rank the five by biggest gain or by best value for your gold. |cffffffffList|r at the top brings back the full list, and Tempus remembers which one you used last." },
         } },
         { title = "Fixed", items = {
             { 0, "|cffffffffAttack power in Stat tooltips.|r Attack power the game lists among an item's stats now counts in the Attack power line." },

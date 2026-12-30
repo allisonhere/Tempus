@@ -95,6 +95,8 @@ local function CanDual()
     return R.CanDualWield(class, UnitLevel("player"), known)
 end
 
+M.CanDual = CanDual
+
 -- An off-hand-only weapon is no use to a character who cannot dual wield.
 local function NeedsDualWield(loc) return loc == "INVTYPE_WEAPONOFFHAND" and not Dual end
 
@@ -464,7 +466,7 @@ end
 -- window's sort would leave out, in no order and without verdict tags.
 local WornLink      -- defined with the detail code below
 
-function M:FindUpgrades(everything, sort)
+function M:FindUpgrades(everything, sort, perGroup)
     local store = self.Store()
     local db = T.db.market or {}
     local C = C_Item
@@ -560,22 +562,22 @@ function M:FindUpgrades(everything, sort)
         end
     end
     if everything then return out, pending, budget.asked end
-    local kept = M.KeepBest(out, sort)
+    local kept = M.KeepBest(out, sort, perGroup)
     T.GearAdvisor.Verdicts.Tag(kept, Call(GetMoney))
     return kept, pending, budget.asked, hidden, filters, beaten, worse, skillHidden
 end
 
 -- Keep the best few per slot group so every slot is covered, then order them as asked. A name order
 -- keeps the best by value first, otherwise A to Z would drop the good ones; a reversed order keeps the
--- same ones as the forward order and only lists them the other way round.
-function M.KeepBest(out, sort)
+-- same ones as the forward order and only lists them the other way round. `perGroup` is how many (PER_GROUP).
+function M.KeepBest(out, sort, perGroup)
     local base, rev = M.SortBase(sort)
     table.sort(out, M.Comparator(base == "NAME" and "VALUE" or base))
     local kept, counts = {}, {}
     for _, e in ipairs(out) do
         local key = GROUP_OF[e.loc]
         counts[key] = (counts[key] or 0) + 1
-        if counts[key] <= PER_GROUP then kept[#kept + 1] = e end
+        if counts[key] <= (perGroup or PER_GROUP) then kept[#kept + 1] = e end
     end
     if base == "NAME" or rev then table.sort(kept, M.Comparator(sort)) end
     return kept
@@ -646,15 +648,15 @@ M.SOURCES = { { "ALL", "All" }, { "AUCTION", "Auction" }, { "CRAFT", "Craft" }, 
 local SOURCE_OF = { auction = "AUCTION", craft = "CRAFT", bags = "OWNED", bank = "OWNED", alt = "OWNED" }
 
 -- Everything the window lists: auction listings (when there is a scan), what you can craft and what you own,
--- narrowed to the source picked and in the order of `sort` (the saved one when nil). Returns what FindUpgrades
--- returns.
-function M:FindAll(sort)
+-- narrowed to the source picked, in the order of `sort` (the saved one when nil) and at most `perGroup` for a
+-- slot group. Returns what FindUpgrades returns.
+function M:FindAll(sort, perGroup)
     local db = T.db.market or {}
     sort = sort or db.upgradeSort or "VALUE"
     local source = db.upgradeSource or "ALL"
     local list, pending, asked, hidden, filters, beaten, worse, skillHidden = {}, 0, 0, 0, nil, 0, 0, 0
     if (source == "ALL" or source == "AUCTION") and Num(self.Store().scanned) then
-        list, pending, asked, hidden, filters, beaten, worse, skillHidden = self:FindUpgrades(nil, sort)
+        list, pending, asked, hidden, filters, beaten, worse, skillHidden = self:FindUpgrades(nil, sort, perGroup)
     end
     if source == "AUCTION" then return list, pending, asked, hidden, filters, beaten, worse, skillHidden end
     local other, waiting = self:FindOther()
@@ -663,7 +665,7 @@ function M:FindAll(sort)
     for _, e in ipairs(other) do
         if source == "ALL" or SOURCE_OF[e.source] == source then merged[#merged + 1] = e end
     end
-    local kept = M.KeepBest(merged, sort)
+    local kept = M.KeepBest(merged, sort, perGroup)
     T.GearAdvisor.Verdicts.Tag(kept, Call(GetMoney))
     return kept, pending + waiting, asked, hidden, filters, beaten, worse, skillHidden
 end
@@ -1632,20 +1634,6 @@ function M:SetView(view)
     self:RefreshUpgrades()
 end
 
--- Open an item from the Character view in the list, kept selected, with its slot's heading at the top.
-function M:ShowInList(e)
-    self.pinnedKey, self.picked, self.detailEntry = e.key, true, e
-    self:SetView("LIST")
-    local p = self.upgradePanel
-    for i, r in ipairs(p.rows) do
-        if r.entry and GROUP_OF[r.entry.loc] == GROUP_OF[e.loc] then
-            local max = math.max(0, p.content:GetHeight() - p.scroll:GetHeight())
-            p.scroll:SetVerticalScroll(math.min(max, (i - 2) * ROW_H))
-            return
-        end
-    end
-end
-
 function M:RefreshUpgrades()
     local p = self.upgradePanel
     if not (p and p:IsShown()) then return end
@@ -1660,7 +1648,7 @@ function M:RefreshUpgrades()
     local list, pending, hidden, filters, beaten, worse, skillHidden = {}, 0, 0, nil, 0, 0, 0
     do
         local ok, l, n, _, h, f, b, w, sk = pcall(self.FindAll, self,
-            character and (T.db.market.overviewSort or "BIGGEST") or nil)
+            character and (T.db.market.overviewSort or "BIGGEST") or nil, character and math.huge or nil)
         if ok then list, pending, hidden, filters, beaten, worse, skillHidden = l, n or 0, h or 0, f, b or 0, w or 0, sk or 0
         elseif T.ReportError then T:ReportError(l) end
     end

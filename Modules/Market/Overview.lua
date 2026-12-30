@@ -1,6 +1,6 @@
 -- Gear Advisor's Character view: your character with its gear slots around it, like the game's own character
 -- window. The slots worth upgrading are numbered, best first, and the slot under the mouse shows how your
--- character's stats would change.
+-- character's stats would change. Clicking a slot lists everything that would improve it, cheap ones included.
 local _, T = ...
 local M = T.Market
 local S = T.Style
@@ -39,25 +39,45 @@ end
 
 -- Ranking -----------------------------------------------------------------------------------------
 
--- One upgrade per slot, best first. `list` holds Gear Advisor entries and `sort` says what best means (BIGGEST
--- or VALUE). An item that takes off two pieces claims both slots, so a two-hander and a shield are never both
--- suggested. Returns the picks ({ entry, slot, rank }), the pick by slot, and how many items fit each slot.
-function O.Rank(list, sort)
-    local sorted, picks, bySlot, fits = {}, {}, {}, {}
-    for _, e in ipairs(list) do
-        local slots = R.SLOTS[e.loc]
-        if slots then
-            sorted[#sorted + 1] = e
-            for _, slot in ipairs(slots) do fits[slot] = (fits[slot] or 0) + 1 end
-        end
-    end
+-- Entries in the order of `sort`: BIGGEST, VALUE or CHEAPEST.
+function O.Sort(list, sort)
     local better = M.Comparator(sort)
-    table.sort(sorted, function(a, b)
-        -- An item the game gives no stats for is ranked by item level, which does not compare with a score.
-        if Num(a.useful) ~= Num(b.useful) then return Num(a.useful) end
+    table.sort(list, function(a, b)
+        if sort == "CHEAPEST" then
+            -- A craft with no known cost is not free.
+            local x, y = a.costKnown ~= false, b.costKnown ~= false
+            if x ~= y then return x end
+        elseif Num(a.useful) ~= Num(b.useful) then
+            -- An item the game gives no stats for is ranked by item level, which does not compare with a score.
+            return Num(a.useful)
+        end
         return better(a, b)
     end)
-    for _, e in ipairs(sorted) do
+    return list
+end
+
+-- One upgrade per slot, best first. `list` holds Gear Advisor entries and `sort` says what best means (BIGGEST
+-- or VALUE). An item that takes off two pieces claims both slots, so a two-hander and a shield are never both
+-- suggested. Returns the picks ({ entry, slot, rank }), the pick by slot, and every entry that goes in each slot.
+function O.Rank(list, sort, dual)
+    local sorted, picks, bySlot, options = {}, {}, {}, {}
+    for _, e in ipairs(list) do
+        local slots = R.Slots(e.loc, dual)
+        if slots then
+            sorted[#sorted + 1] = e
+            local seen = {}
+            for _, group in ipairs({ slots, e.replaces or {} }) do
+                for _, slot in ipairs(group) do
+                    if not seen[slot] then
+                        seen[slot] = true
+                        options[slot] = options[slot] or {}
+                        table.insert(options[slot], e)
+                    end
+                end
+            end
+        end
+    end
+    for _, e in ipairs(O.Sort(sorted, sort)) do
         local slot = e.slot or R.SLOTS[e.loc][1]
         local takes, free = e.replaces or { slot }, true
         for _, s in ipairs(takes) do if bySlot[s] then free = false end end
@@ -67,7 +87,7 @@ function O.Rank(list, sort)
             for _, s in ipairs(takes) do bySlot[s] = pick end
         end
     end
-    return picks, bySlot, fits
+    return picks, bySlot, options
 end
 
 -- Stats before and after --------------------------------------------------------------------------
@@ -218,27 +238,66 @@ local function Fixed(parent, size, color, width, justify)
     return fs
 end
 
+-- The entry on show for the slot you are looking at: while a slot is open, the option under the mouse, else
+-- the one you clicked, else the slot's best.
+local function Current(ignoreMouse)
+    local slot = O.selected
+    if not slot then return nil end
+    if O.pinned then
+        local clicked
+        for _, e in ipairs(O.options[slot] or {}) do
+            if e.key == O.peek and not ignoreMouse then return e end
+            if e.key == O.choice then clicked = e end
+        end
+        if clicked then return clicked end
+    end
+    local pick = O.bySlot[slot]
+    return pick and pick.entry or O.pinned and O.options[slot] and O.options[slot][1] or nil
+end
+
+-- Open a slot to list all its options, or go back to the best of every slot (nil).
+local function Open(slot)
+    O.pinned, O.choice, O.peek, O.offset = slot, nil, nil, 0
+    if slot then O.selected, O.looked = slot, true end
+    O.Fill()
+    O.Show()
+    O.Dress()
+end
+
 local function OnEnter(b)
     b.hl:Show()
-    if O.pinned or not b.slot then return end
-    O.selected, O.looked = b.slot, true
-    O.Show()
+    if b.entry then
+        O.peek = b.entry.key
+        O.Show()
+    elseif b.slot and not O.pinned then
+        O.selected, O.looked = b.slot, true
+        O.Show()
+    end
 end
-local function OnLeave(b) b.hl:Hide() end
+local function OnLeave(b)
+    b.hl:Hide()
+    if O.peek then
+        O.peek = nil
+        O.Show()
+    end
+end
 
--- A click keeps the slot, so the mouse can cross others on its way to the buttons; another lets go. The
--- character tries on what is kept.
+-- A click on a slot opens it, and another goes back. A click on one of its options keeps that one, so the mouse
+-- can cross others on its way to the buttons. The character tries on what is kept.
 local function OnClick(b)
+    if b.entry then
+        O.choice = O.choice ~= b.entry.key and b.entry.key or nil
+        O.Show()
+        O.Dress()
+        return
+    end
     if not b.slot then return end
     local link = Call(GetInventoryItemLink, "player", b.slot)
     if b.worn and link and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
         ChatEdit_InsertLink(link)
         return
     end
-    O.pinned = O.pinned ~= b.slot and b.slot or nil
-    O.selected, O.looked = b.slot, true
-    O.Show()
-    O.Dress()
+    Open(O.pinned ~= b.slot and b.slot or nil)
 end
 
 local function BuildSlot(f, def)
@@ -346,6 +405,13 @@ function O.Build(p)
     f.head:SetText("Upgrade next")
     f.sort = Chip(r, 18, function()
         local db = T.db.market
+        if O.pinned then
+            db.optionSort = db.optionSort == "CHEAPEST" and "BIGGEST" or db.optionSort == "BIGGEST" and "VALUE" or "CHEAPEST"
+            O.offset = 0
+            O.Fill()
+            O.Show()
+            return
+        end
         db.overviewSort = db.overviewSort == "VALUE" and "BIGGEST" or "VALUE"
         O.Reset()
         M:RefreshUpgrades()
@@ -385,6 +451,17 @@ function O.Build(p)
         b:SetScript("OnClick", OnClick)
         f.ranks[i] = b
     end
+    -- The wheel moves through a slot's options when there are more than fit.
+    f.thumb = S.Tex(r, "OVERLAY", { GOLD[1], GOLD[2], GOLD[3], 0.6 })
+    f.thumb:SetWidth(3)
+    r:EnableMouseWheel(true)
+    r:SetScript("OnMouseWheel", function(_, delta)
+        if not O.pinned then return end
+        O.offset = O.offset - delta
+        O.Fill()
+        for _, b in ipairs(f.ranks) do if b.hl:IsShown() then O.peek = b.entry and b.entry.key end end
+        O.Show()
+    end)
     f.none = S.Text(r, 12, S.C.muted)
     f.none:SetPoint("CENTER", r, "TOP", 0, -30 - LIST_ROWS * RANK_H / 2)
     f.none:SetWidth(W - 20)
@@ -417,23 +494,20 @@ function O.Build(p)
     f.note = Fixed(r, 10, S.C.muted, W)
     f.note:SetPoint("BOTTOMLEFT", 12, 38)
     f.act = Chip(r, 24, function()
-        local pick = O.bySlot[O.selected]
-        if pick then M:ActOn(pick.entry) end
+        local e = Current()
+        if e then M:ActOn(e) end
     end)
     f.act:SetPoint("BOTTOMLEFT", 12, 8)
     f.act:SetWidth(W / 2 + 26)
-    f.more = Chip(r, 24, function()
-        local pick = O.bySlot[O.selected]
-        if pick then M:ShowInList(pick.entry) end
-    end)
+    f.more = Chip(r, 24, function() Open(not O.pinned and O.selected or nil) end)
     f.more:SetPoint("BOTTOMRIGHT", -12, 8)
     f.more:SetWidth(W / 2 - 32)
     return f
 end
 
--- Let go of the slot that was kept or looked at.
+-- Let go of the slot that was opened or looked at.
 function O.Reset()
-    O.pinned, O.selected, O.looked = nil, nil, nil
+    O.pinned, O.selected, O.looked, O.choice, O.peek, O.offset = nil, nil, nil, nil, nil, 0
     if O.frame then O.Dress() end
 end
 
@@ -443,8 +517,8 @@ function O.Dress()
     if not (model and model:IsVisible()) then return end
     local links = {}
     for i, def in ipairs(SLOTS) do links[i] = Call(GetInventoryItemLink, "player", def[1]) or "" end
-    local pick = O.pinned and O.bySlot[O.pinned]
-    local try = pick and ItemLink(pick.entry) or nil
+    local kept = O.pinned and Current(true)
+    local try = kept and ItemLink(kept) or nil
     local worn = table.concat(links, "/")
     if worn == O.worn and try == O.tried then return end
     O.worn, O.tried = worn, try
@@ -465,22 +539,77 @@ local function SetName(fs, e)
     fs:SetText(link or name or e.name or ("item:" .. e.id))
 end
 
+local SORT_TEXT = { BIGGEST = "Biggest gain first", VALUE = "Best value for gold", CHEAPEST = "Cheapest first" }
+
+-- The rows at the top right: the best of every slot, or everything for the slot that is open.
+function O.Fill()
+    local f, options = O.frame, nil
+    if O.pinned then
+        local sort = SORT_TEXT[T.db.market.optionSort] and T.db.market.optionSort or "VALUE"
+        options = O.Sort(O.options[O.pinned] or {}, sort)
+        O.offset = math.max(0, math.min(O.offset, #options - LIST_ROWS))
+        f.head:SetText(#options <= LIST_ROWS and ("%s: %d found"):format(LABEL[O.pinned], #options)
+            or ("%s: %d-%d of %d"):format(LABEL[O.pinned], O.offset + 1, O.offset + LIST_ROWS, #options))
+        f.sort.text:SetText(SORT_TEXT[sort])
+    else
+        f.head:SetText("Upgrade next")
+        f.sort.text:SetText(SORT_TEXT[T.db.market.overviewSort] or SORT_TEXT.BIGGEST)
+    end
+    local top = 0
+    for i = 1, options and #options or LIST_ROWS do
+        local e = options and options[i] or not options and O.picks[i] and O.picks[i].entry
+        if e and Num(e.worth) then top = math.max(top, e.worth) end
+    end
+    for i, b in ipairs(f.ranks) do
+        local pick = not options and O.picks[i] or nil
+        b.entry = options and options[i + O.offset] or nil
+        b.slot = pick and pick.slot
+        local e = b.entry or pick and pick.entry
+        b:SetShown(e ~= nil)
+        if e then
+            SetName(b.name, e)
+            b.name:SetTextColor(M.QualityColor(e.quality))
+            b.number:SetText(pick and i or "")
+            b.where:SetText(pick and LABEL[pick.slot] or ("Item level %d (%+d)"):format(e.level or 0, e.gain or 0))
+            b.gain:SetText(GainText(e))
+            b.price:SetText(M.SourceText(e, T.db.market.staleDays))
+            b.bar:SetWidth(math.max(2, (RIGHT_W - 46) * (top > 0 and Num(e.worth) and e.worth / top or 0)))
+        end
+    end
+    local count = options and #options or #O.picks
+    f.none:SetShown(count == 0)
+    f.none:SetText(options and "Nothing better found for this slot." or O.empty or "")
+    local more = options ~= nil and count > LIST_ROWS
+    f.thumb:SetShown(more)
+    if more then
+        local track = LIST_ROWS * RANK_H
+        local h = math.max(16, track * LIST_ROWS / count)
+        f.thumb:SetHeight(h)
+        f.thumb:ClearAllPoints()
+        f.thumb:SetPoint("TOPRIGHT", -1, -30 - (track - h) * O.offset / (count - LIST_ROWS))
+    end
+end
+
 -- The slot you are looking at: what it holds, what would replace it and what that does to your stats.
 function O.Show()
-    local f, slot = O.frame, O.selected
-    local pick = slot and O.bySlot[slot]
-    local e = pick and pick.entry
+    local f, slot, e = O.frame, O.selected, Current()
+    local looked, takes = slot, {}
+    if e then
+        slot = e.slot or slot           -- a ring can be for the other finger than the one you opened
+        for _, s in ipairs(e.replaces or {}) do takes[s] = true end
+    end
     for i, def in ipairs(SLOTS) do
         local b, mine = f.slots[i], O.bySlot[def[1]]
-        local on = def[1] == slot or (pick ~= nil and mine == pick)
-        if on then b.edge:SetVertexColor(1, 1, 1, 1)
+        if def[1] == slot or takes[def[1]] then b.edge:SetVertexColor(1, 1, 1, 1)
         elseif mine and mine.rank <= LIST_ROWS then b.edge:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
         else
             local quality = Call(GetInventoryItemQuality, "player", def[1])
             if quality then b.edge:SetVertexColor(M.QualityColor(quality)) else b.edge:SetVertexColor(0.3, 0.31, 0.34, 1) end
         end
     end
-    for i, b in ipairs(f.ranks) do b.sel:SetShown(pick ~= nil and pick.rank == i) end
+    for _, b in ipairs(f.ranks) do
+        if b.entry then b.sel:SetShown(b.entry == e) else b.sel:SetShown(b.slot ~= nil and b.slot == slot) end
+    end
 
     local worn = slot and Call(GetInventoryItemLink, "player", slot)
     f.slotName:SetText(slot and LABEL[slot] or "Your character")
@@ -489,7 +618,7 @@ function O.Show()
         f.swap:SetText((worn or "Empty") .. "  >  " .. ItemLink(e))
     elseif not slot then f.swap:SetText("Hover a slot to see what would change.")
     elseif slot == 4 or slot == 19 then f.swap:SetText(worn or "Empty")
-    elseif (O.fits[slot] or 0) > 0 then f.swap:SetText((worn or "Empty") .. "   Best find fits another numbered slot")
+    elseif O.options[slot] then f.swap:SetText((worn or "Empty") .. "   Click for what fits here")
     else f.swap:SetText((worn or "Empty") .. "   Nothing better found") end
 
     local rows, note = O.StatRows(e, slot)
@@ -510,8 +639,9 @@ function O.Show()
     local action = e and M.ActionLabel(e)
     f.act:SetShown(action ~= nil)
     f.act.text:SetText(action or "")
-    f.more:SetShown(e ~= nil)
-    f.more.text:SetText("See in list")
+    local count = looked and O.options[looked] and #O.options[looked] or 0
+    f.more:SetShown(O.pinned ~= nil or count > 1)
+    f.more.text:SetText(O.pinned and "Back to all slots" or ("All %d options"):format(count))
 end
 
 -- Draw the view from the entries Gear Advisor found. `empty` says why there are none.
@@ -522,31 +652,9 @@ function O.Refresh(p, list, empty)
         f = O.Build(p)
         O.frame = f
     end
-    local sort = T.db.market.overviewSort == "VALUE" and "VALUE" or "BIGGEST"
-    local picks
-    picks, O.bySlot, O.fits = O.Rank(list, sort)
+    O.offset, O.empty = O.offset or 0, empty
+    O.picks, O.bySlot, O.options = O.Rank(list, T.db.market.overviewSort == "VALUE" and "VALUE" or "BIGGEST", M.CanDual())
     f:Show()
-    f.sort.text:SetText(sort == "VALUE" and "Best value for gold" or "Biggest gain first")
-    local top = 0
-    for i = 1, LIST_ROWS do
-        if picks[i] and Num(picks[i].entry.worth) then top = math.max(top, picks[i].entry.worth) end
-    end
-    for i, b in ipairs(f.ranks) do
-        local pick = picks[i]
-        b.slot = pick and pick.slot
-        b:SetShown(pick ~= nil)
-        if pick then
-            local e = pick.entry
-            SetName(b.name, e)
-            b.name:SetTextColor(M.QualityColor(e.quality))
-            b.where:SetText(LABEL[pick.slot])
-            b.gain:SetText(GainText(e))
-            b.price:SetText(M.SourceText(e, T.db.market.staleDays))
-            b.bar:SetWidth(math.max(2, (RIGHT_W - 46) * (top > 0 and Num(e.worth) and e.worth / top or 0)))
-        end
-    end
-    f.none:SetShown(#picks == 0)
-    f.none:SetText(empty or "")
     for i, def in ipairs(SLOTS) do
         local b, slot = f.slots[i], def[1]
         local icon = Call(GetInventoryItemTexture, "player", slot)
@@ -558,7 +666,8 @@ function O.Refresh(p, list, empty)
         b.number:SetText(numbered and pick.rank or "")
     end
     -- Start on the best upgrade, and follow it while items load until you look at a slot yourself.
-    if not O.looked then O.selected = picks[1] and picks[1].slot or nil end
+    if not O.looked then O.selected = O.picks[1] and O.picks[1].slot or nil end
+    O.Fill()
     O.Show()
     O.Dress()
 end

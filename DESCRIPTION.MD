@@ -25,7 +25,7 @@ Double-click the water to cast. Reel Catchy can put on a lure first and turn up 
 
 Its settings and records are pages in the Tempus window. Type `/ca` to open them.
 
-Both are separate addons that the CurseForge app installs along with Tempus. Each one also works without it.
+[Suit Yourself](https://www.curseforge.com/wow/addons/suit-yourself-gear-upgrades-by-tempus) and [Reel Catchy](https://www.curseforge.com/wow/addons/reel-catchy) are separate addons that the CurseForge app installs along with Tempus. Each one also works without it.
 
 ### Party and raid frames, ready for healers
 

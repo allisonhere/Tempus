@@ -1,5 +1,9 @@
 package-as: Tempus
 
+required-dependencies:
+  - suit-yourself-gear-upgrades-by-tempus
+  - reel-catchy
+
 ignore:
   - README.md
   - screenshots

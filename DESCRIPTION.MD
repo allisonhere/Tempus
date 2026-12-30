@@ -1,44 +1,78 @@
-## Tempus UI
+# Tempus UI
 
-Tempus is a full interface addon for **Warcraft Forever**. Unit frames, nameplates, party and raid frames, buffs, action bars, bags, chat, a square minimap and skins for Blizzard's windows all share one look, and every part is a module you can switch off. Use all of it, or keep only what you like.
+Tempus is a complete interface for **Warcraft Forever**, with **Suit Yourself**, its companion addon that finds your next gear upgrade. Its frames, bags, map and combat displays share one look. Each part is a module, so you can use all of it or switch off what you don't want.
 
-Forever hides health, auras and range from addons during combat. Tempus is written around that, so your bars, auras and colours keep updating in the middle of a fight.
+Forever hides health, auras and range from addons during combat. Tempus is built around that limit, so your health bars and auras keep updating in the middle of a fight.
 
-### Fighting
+## Highlights
 
-- **Unit, party and raid frames.** Cast bars, portraits, healing and absorb cues, dispel tints, range fading and aggro borders. Click casting is built in, with starting bindings for Druid, Priest, Shaman and Paladin. Combo points rise in height and shade from red to green as you build them.
-- **Nameplates** that show threat, interruptible casts (with your own interrupt's cooldown), quest progress, a level and danger strip, and the buffs you can dispel or steal.
-- **Buffs and debuffs** with timers, a watch list for buffs you never want to forget, and expiry warnings.
-- **Combat Pulse**, one compact strip with your DPS, a swing line, and small cues that appear only when they matter: an interruptible cast, a buff to purge, threat trouble, the execute range.
-- **Swing timer, resource ticker, cooldown row and danger alerts** for auto attacks, energy, mana and rage, spells you pick, and elites or crowds you should notice. Under the tick bar, a strip lights up when you can cast your two main spells (it picks them for the moment: Claw or Shred for a cat based on who the mob is attacking, Execute or Overpower for a warrior when the game lets you cast them, Mangle and Swipe for a bear) or your own picks, and small squares time your bleeds, buffs and damage-over-time spells (a warlock's Corruption, Curse of Agony, Immolate and Unstable Affliction) with borders that drain as the time runs out. A cat's finisher slot counts Rip down the same way. Both can be moved.
-- **Settings themes.** Choose Royal or the original Classic window under General > Style Studio, then reload the UI. The choice applies to all characters. Royal is the default. Gold trim, violet panels and illustrated controls carry through the settings pages. Combat > Swing timer has a clock dial and a sample timeline above the live preview and cue options.
-- **Aggro meter.** On any Class page, enable the shared meter to see your threat and your pet’s against the selected enemy. The bars turn amber at 65% and red at 90%. Unlock the UI to move the meter.
-- **Class supplies.** Pick one item to count on the Info Bar and choose when its count turns amber. Druids can track seeds, berries or thornroot, Paladins symbols, Priests candles, Rogues powders, Shamans Ankhs or Fish Oil, and Warriors rage potions. Each counter starts off and counts only the selected item in your bags.
-- **Class settings.** Hunters can show ammo on the Info Bar and add a happiness icon to the pet frame. Warlocks get a Soul Shard count and a missing Healthstone reminder. Mages can track teleport and portal runes.
-- **Hunter bars.** Hunters get a trap button and a tracking button that each open a row of the spells they know, working in combat, plus optional low-ammo and missing-pet reminders.
-- **Cooldown and debuff timelines.** Show your cooldowns, or your own debuffs on the target, as icons that fall down a themed timeline toward the moment they are ready or run out. Background, fade, columns and size are adjustable, with a live preview in settings.
-- **Action bars** with fading, hotkeys and range colouring. Hunters get a movable pet happiness icon.
+### Suit Yourself: find your next upgrade
 
-### Bags, bank and auction house
+Scan the auction house once, then type `/tempus gear` anywhere to see your character with the slots to upgrade next.
 
-- **Combined bags and bank** with instant search, filters for gear, consumables, trades, quests and junk, and custom categories. Ammunition, and custom categories named Ammo, Reagent, Gathering or WTD, sit in a block at the bottom, out of the way, together with the free slots of a quiver or ammo pouch. Item level and upgrade marks show on gear. The bank has its own row of tabs, including the ones you can still buy, with prices in the tooltips. Click + to buy the next tab in Blizzard’s bank window. Tempus returns when the new slots are ready. You can also look at what your other characters carry, even offline.
-- **Auction house.** Tempus scans the auction house itself and shows the lowest buyout on item tooltips. **Gear Advisor**, a list of the best gear deals for your class and level, uses that saved scan, so it works anywhere. It follows your auction house filters (category, rarity, level range), has a maximum price, and a detail pane compares the item you wear with the one you would buy, stat by stat. Pick the build you play (every class has its builds; Druids can follow their shapeshift form) and it scores gear for that build, says why, and labels its scores as estimates. Listings no better than gear in your bags are left out, and `/tempus gearplan` suggests the best set to buy for an amount of gold.
-- **Every source of upgrades in one list.** Gear Advisor also lists gear your professions can make, with what the materials cost, and gear you already own in your bags, bank or on another character. One button puts on every upgrade in your bags, and the best reward is marked when a quest offers a choice.
-- **Gear scores** on item tooltips and group loot rolls: how much an item would improve your whole character for your build (`+4.2%`), the slot it would take, and a second opinion from Sharpie's Gear Judge when you have it. `/tempus judge raid <item>` asks everyone in the raid running Tempus or Sharpie's Gear Judge how much it helps them. Other addons can read the scores through `TempusGearAdvisorAPI`. The weights behind it are community estimates. It also tells you when an item you carry would be an upgrade for one of your other characters, so gear is not vendored that an alt could wear.
-- **Professions** has its own section in the Tempus window (`/tempus prof`) that shows every profession you have with its skill and rank. For the one you pick it works out the cheapest way to level from the recipes you know, using your auction scan for prices, and suggests what to do next. It also has a 1 to 300 leveling guide for each profession (what to craft or gather at each skill range, where the trainers are for your faction with a click-to-set waypoint, and the materials you still need), trainer reminders, a recipe list that says where unlearned recipes come from, and a shopping list. The guide's steps, trainers and amounts come from the WoW Forever guides on WoW-Professions.com, credited and linked in the window. Reel Catchy's pages show up in the Professions section too when it is installed.
-- **Stat tooltips** that explain what an item's stats do for your character, such as attack power, crit, health and armor.
-- **Shopping list** for items you are collecting, with what you and your alts already have.
-- **Vendor and quest helpers** that sell grey items, repair, and handle routine quest turn-ins.
+- **See the difference first.** Hover a slot to see your stats now and after the swap. Hover an item to see it on your character.
+- **Every option for a slot.** Compare auction listings, gear your professions can make, and gear you already own in your bags, in your bank or on another character. Sort by best value, cheapest or biggest gain.
+- **Scores where you need them.** Item tooltips and group loot rolls show how much an item helps you, such as `+4.2%`. Scores use community stat weights, so treat them as estimates.
+- **Beside the auction house.** Pop it out into a window of its own with `/suit`.
 
-### Look and feel
+Suit Yourself is a separate addon that Tempus uses. The CurseForge app installs it for you, and it also works without Tempus.
 
-- **Chat** you can select and copy, history that survives a reload, whisper alerts, clickable links and fading tabs. If [SpellPower](https://www.curseforge.com/wow/addons/spellpower) is installed, its spellcheck and grammar options appear in Tempus's Chat settings.
-- **A square minimap**, XP and reputation bars, and icons for ore and herb nodes you have gathered. The info bar has an optional **Movement speed** slot: see your percent increase over normal running speed, with current speed in km/h or mph beside it. Pick the slot and units under Minimap > Info Bar. An **Ammo** slot counts the arrows and shot you carry and turns amber when you run low.
-- **Missing flight connections.** At a flight master, red lines and markers show which stops you can learn to connect an unreachable destination. Hover over it to see the stop names. Requires the Flight timer module and route data for the missing stops.
-- **Flight timer** with the animated Tempus hourglass. Your first trip shows “Learning route” and counts up; after landing, Tempus remembers the duration and counts down on later trips along that route, averaging the times as you fly. The compact bar sits above zone announcements. Unlock the UI to move it, and adjust its size under Convenience > Flight timer. The hourglass stays still when Animations is off.
-- **Waypoints.** `/way 52.3 41.8 Bank` sets a destination in your current zone. A compact compass at the top of the screen has a white degree dial, shaded sides, a metal rim, a red center pointer and a gold destination diamond. In Waypoints settings you can switch it to a flat dark tape, a minimal marks-only look, or a plain on-screen arrow that aims at the destination. It shows straight-line direction and distance in yards, with gold pins on the minimap and world map. Distant minimap pins stay at the edge; open the destination’s zone on the world map to see its pin. Ctrl+click the world map to set a destination there. Right-click the compass, click the x or use `/way clear` to remove the destination. Use `/way #mapID x y Label` for another map, or `/tway` if another addon uses `/way`. Unlock the UI to move the compass; destinations survive a reload.
-- **Skins** for Blizzard windows, tooltips and chat, and for Bagnon and DBM.
-- **Style Studio** to preview themes, fonts, bars, colours and icons together, with the accent colour applied everywhere.
-- **Movable everything**, with saved layouts, automatic layouts for solo, party and raid, and a settings search.
+### Party and raid frames, ready for healers
 
-Type `/tempus` to open settings. A first-run setup helps you pick modules, UI scale and a layout.
+See incoming heals, absorbs, your heals over time, aggro, and who is out of range. Debuffs you can dispel tint the frame. Click casting is built in, with starting bindings for Druids, Priests, Shamans and Paladins. You can also hover over a player and press a key to cast.
+
+### Nameplates that show what matters
+
+See threat, elite and level danger, quest progress and your debuffs. Cast bars show which casts you can interrupt, with your own interrupt's cooldown beside them. Enemies with a buff you can dispel or steal get a purple edge.
+
+### Combat Pulse
+
+One small strip shows your DPS and swing timer. Cues appear when you can interrupt a cast, purge a buff or use an execute, and when you have a threat problem.
+
+### Bags and bank in one window
+
+Search instantly, filter by type, and sort items into your own categories. Item levels and upgrade marks show on your gear. You can look through your other characters' bags and banks too, even while they are offline.
+
+### Professions from 1 to 300
+
+Type `/tempus prof` for a leveling guide, trainer locations you can click to set a waypoint, and a list of the materials you still need. Tempus also works out the cheapest way to level from the recipes you know, using your own auction scan. The guides are based on [WoW-Professions.com](https://www.wow-professions.com), which is credited and linked in the window.
+
+## Also included
+
+**Combat**
+- Player, target and pet frames with cast bars, portraits and combo points
+- Buff and debuff timers, with reminders for buffs you don't want to forget
+- Swing timer, energy, mana and rage display, cooldown row and danger alerts
+- Optional aggro meter and cooldown or debuff timelines
+- Class extras, such as trap and tracking bars for Hunters, a Soul Shard count for Warlocks and rune counts for Mages
+
+**Map and travel**
+- Square minimap, info bar, and XP and reputation bars
+- `/way` waypoints with a compass and map pins
+- Flight timer that learns how long each route takes, and red lines on the flight map to stops you have not learned yet
+- Minimap icons for the ore and herbs you have gathered
+
+**Everyday help**
+- Auction prices and plain stat explanations on item tooltips, from Suit Yourself
+- Shopping list that counts what your other characters have
+- Selling gray items, repairs and routine quest turn-ins
+- Chat you can copy, with history that survives a reload
+
+**Make it yours**
+- Movable frames, saved layouts, and automatic layouts for solo, party and raid
+- Themes, fonts, colors and bar textures with a live preview
+- Matching skins for Blizzard windows, Bagnon and DBM
+
+## Getting started
+
+1. Install Tempus and log in. If you install addons by hand, install Suit Yourself too. The first-run setup helps you pick modules, UI scale and a layout.
+2. Type `/tempus` to change settings, or `/tempus unlock` to move things around.
+3. For gear upgrades, open the auction house and click **Scan prices**.
+
+## Works with other addons
+
+- Tempus nameplates stay off while Plater or another supported nameplate addon is running.
+- If you use another bag addon, Tempus asks which one should handle your bags.
+- Clique takes over click casting when it is installed.
+- [SpellPower](https://www.curseforge.com/wow/addons/spellpower) spellcheck and grammar options appear in the Tempus settings.
+- Sharpie's Gear Judge users can answer when you ask your group about an item with `/tempus judge raid <item>`.

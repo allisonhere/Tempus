@@ -2,13 +2,12 @@
 local _, T = ...
 T.changelog = {
     { version = "3.0.0", sections = {
-        { title = "Changed", items = {
-            { 0, "|cffffffffGear Advisor is now Suit Yourself, an addon of its own.|r Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself. |cff9fd6ff/tempus gear|r opens your character there, and |cff9fd6ff/suit|r opens it in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features." },
-        } },
-    } },
-    { version = "2.30.0", sections = {
         { title = "Added", items = {
-            { 0, "|cffffffffYour character in Gear Advisor.|r Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click a slot to list everything that would improve it, including weaker items that cost less, by best value, cheapest or biggest gain; hover one to compare it and see it on your character, or click it to keep it on. Rank the five by biggest gain or by best value for your gold. |cffffffffList|r at the top brings back the full list, and Tempus remembers which one you used last." },
+            { 0, "|cffffffffYour character with your next upgrades.|r |cff9fd6ff/tempus gear|r opens your character with its gear slots around it, laid out like the game's character window. The five slots most worth upgrading are numbered. Hover a slot to see your stats now, after the swap and the difference. Click it to list everything that would improve it, cheaper items included, and hover an item to see it on your character." },
+            { 0, "|cffffffffMissing flight connections.|r At a flight master, red lines and markers show which stops you still need to learn to reach a destination you cannot fly to. Hover over the destination to see their names. Turn it off under Convenience > Flight timer." },
+        } },
+        { title = "Changed", items = {
+            { 0, "|cffffffffGear Advisor is now Suit Yourself, an addon of its own.|r Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself, and |cff9fd6ff/suit|r opens the same view in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features." },
         } },
         { title = "Fixed", items = {
             { 0, "|cffffffffAttack power in Stat tooltips.|r Attack power the game lists among an item's stats now counts in the Attack power line." },

@@ -2,13 +2,12 @@
 
 ## 3.0.0
 
-### Changed
-- **Gear Advisor is now Suit Yourself, an addon of its own.** Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself. `/tempus gear` opens your character there, and `/suit` opens it in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features.
-
-## 2.30.0
-
 ### Added
-- **Your character in Gear Advisor.** Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click a slot to list everything that would improve it, including weaker items that cost less, by best value, cheapest or biggest gain; hover one to compare it and see it on your character, or click it to keep it on. Rank the five by biggest gain or by best value for your gold. **List** at the top brings back the full list, and Tempus remembers which one you used last.
+- **Your character with your next upgrades.** `/tempus gear` opens your character with its gear slots around it, laid out like the game's character window. The five slots most worth upgrading are numbered. Hover a slot to see your stats now, after the swap and the difference. Click it to list everything that would improve it, cheaper items included, and hover an item to see it on your character.
+- **Missing flight connections.** At a flight master, red lines and markers show which stops you still need to learn to reach a destination you cannot fly to. Hover over the destination to see their names. Turn it off under Convenience > Flight timer.
+
+### Changed
+- **Gear Advisor is now Suit Yourself, an addon of its own.** Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself, and `/suit` opens the same view in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features.
 
 ### Fixed
 - **Attack power in Stat tooltips.** Attack power the game lists among an item's stats now counts in the Attack power line.

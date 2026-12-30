@@ -14,6 +14,7 @@ end
 
 local STR, AGI, STA, INT, SPI = 1, 2, 3, 4, 5
 local BREAK, ARMOR_PER_AGI, MANA_PER_INT = 20, 2, 15
+S.ARMOR_PER_AGI = ARMOR_PER_AGI
 
 local SLOTS = {
     INVTYPE_HEAD = {1}, INVTYPE_NECK = {2}, INVTYPE_SHOULDER = {3}, INVTYPE_CHEST = {5}, INVTYPE_ROBE = {5},
@@ -36,6 +37,8 @@ local RATINGS = {
     ITEM_MOD_PARRY_RATING_SHORT = { "parry", "CR_PARRY" },
     ITEM_MOD_BLOCK_RATING_SHORT = { "block", "CR_BLOCK" },
 }
+
+S.RATINGS = RATINGS
 
 -- "Equip:" text isn't part of the item stat table, so read the few percentage effects from it.
 local EQUIP = {
@@ -122,6 +125,7 @@ function S.Effects(delta, removing)
     end
     for _, key in ipairs({ "hit", "crit", "spellCrit", "dodge", "parry", "block" }) do add(key, delta["EQUIP_" .. key]) end
     add("ap", delta.EQUIP_ap)
+    add("ap", delta.ITEM_MOD_ATTACK_POWER_SHORT)
 
     local armor = (agi and agi * ARMOR_PER_AGI or 0) + (delta.RESISTANCE0_NAME or 0)
     if armor ~= 0 and C_PaperDollInfo and C_PaperDollInfo.GetArmorEffectiveness then

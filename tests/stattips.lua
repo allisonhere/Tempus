@@ -47,6 +47,12 @@ GameTooltip.scripts.OnTooltipCleared(GameTooltip)
 equipped[5] = 'item:1'; GameTooltip.lines = {}; post(GameTooltip)
 assert(GameTooltip.lines[2][1]:find('gives you'), 'equipped header')
 
+-- attack power the game lists as an item stat counts, on top of what strength gives
+GameTooltip.scripts.OnTooltipCleared(GameTooltip); equipped[5] = nil
+stats['item:1'].ITEM_MOD_ATTACK_POWER_SHORT = 14
+GameTooltip.lines = {}; post(GameTooltip)
+assert(GameTooltip.lines[3][1] == '  Attack power' and GameTooltip.lines[3][2] == '+34', 'the item\'s own attack power')
+
 -- disabled / compare off
 GameTooltip.scripts.OnTooltipCleared(GameTooltip); equipped[5] = nil
 T.db.stattips.compare = false; GameTooltip.lines = {}; post(GameTooltip)

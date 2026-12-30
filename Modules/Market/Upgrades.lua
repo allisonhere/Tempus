@@ -464,7 +464,7 @@ end
 -- window's sort would leave out, in no order and without verdict tags.
 local WornLink      -- defined with the detail code below
 
-function M:FindUpgrades(everything)
+function M:FindUpgrades(everything, sort)
     local store = self.Store()
     local db = T.db.market or {}
     local C = C_Item
@@ -480,7 +480,7 @@ function M:FindUpgrades(everything)
     local worn, out, pending = {}, {}, 0
     local budget = { left = REQUESTS_PER_PASS, asked = 0 }
     local wornLinks = {}
-    local sort = db.upgradeSort or "VALUE"
+    sort = sort or db.upgradeSort or "VALUE"
     local staleDays = Num(db.staleDays) and db.staleDays or 3
     local filters = not everything and db.upgradeUseAHFilters ~= false and M.ReadAHFilters() or nil
     local hidden = 0
@@ -551,6 +551,7 @@ function M:FindUpgrades(everything)
                                 name = itemName, price = row.p, gain = gain, level = ilvl, worn = base, loc = loc,
                                 age = age, score = gain / gold, quality = quality, useful = useful, worth = worth, rank = rank,
                                 pct = judged and judged.upgradePct or nil,
+                                slot = judged and judged.slot or select(2, WornLink(loc)), replaces = judged and judged.replaces or nil,
                                 note = R.Displaced(loc, held) }
                         end
                     end
@@ -645,13 +646,15 @@ M.SOURCES = { { "ALL", "All" }, { "AUCTION", "Auction" }, { "CRAFT", "Craft" }, 
 local SOURCE_OF = { auction = "AUCTION", craft = "CRAFT", bags = "OWNED", bank = "OWNED", alt = "OWNED" }
 
 -- Everything the window lists: auction listings (when there is a scan), what you can craft and what you own,
--- narrowed to the source picked. Returns what FindUpgrades returns.
-function M:FindAll()
+-- narrowed to the source picked and in the order of `sort` (the saved one when nil). Returns what FindUpgrades
+-- returns.
+function M:FindAll(sort)
     local db = T.db.market or {}
+    sort = sort or db.upgradeSort or "VALUE"
     local source = db.upgradeSource or "ALL"
     local list, pending, asked, hidden, filters, beaten, worse, skillHidden = {}, 0, 0, 0, nil, 0, 0, 0
     if (source == "ALL" or source == "AUCTION") and Num(self.Store().scanned) then
-        list, pending, asked, hidden, filters, beaten, worse, skillHidden = self:FindUpgrades()
+        list, pending, asked, hidden, filters, beaten, worse, skillHidden = self:FindUpgrades(nil, sort)
     end
     if source == "AUCTION" then return list, pending, asked, hidden, filters, beaten, worse, skillHidden end
     local other, waiting = self:FindOther()
@@ -660,7 +663,7 @@ function M:FindAll()
     for _, e in ipairs(other) do
         if source == "ALL" or SOURCE_OF[e.source] == source then merged[#merged + 1] = e end
     end
-    local kept = M.KeepBest(merged, db.upgradeSort or "VALUE")
+    local kept = M.KeepBest(merged, sort)
     T.GearAdvisor.Verdicts.Tag(kept, Call(GetMoney))
     return kept, pending + waiting, asked, hidden, filters, beaten, worse, skillHidden
 end
@@ -681,6 +684,7 @@ local function StatLabel(key)
     if type(text) == "string" and text ~= "" then return text end
     return FULL[key]
 end
+M.StatLabel = StatLabel
 
 local function StatsOf(link)
     local fn = (C_Item and C_Item.GetItemStats) or GetItemStats
@@ -789,19 +793,20 @@ local BAR_DEFAULT = { 0.45, 0.78, 0.78 }
 function M.BarColor(label, key) return BAR_COLORS[SHORT[key or ""] or label] or BAR_DEFAULT end
 
 local function AmountText(a) return a == math.floor(a) and ("%d"):format(a) or ("%.1f"):format(a) end
+M.AmountText = AmountText
 
--- The worn item the candidate would replace: the lowest item level among its slots (empty = nil).
+-- The worn item the candidate would replace: the lowest item level among its slots (empty = nil), and its slot.
 function WornLink(loc)
     local slots = RANGED[loc] and { RANGED_SLOT } or R.Slots(loc, Dual)
     local detailed = C_Item and C_Item.GetDetailedItemLevelInfo
-    local best, bestLevel
+    local best, bestLevel, bestSlot
     for _, slot in ipairs(slots or {}) do
         local link = Call(GetInventoryItemLink, "player", slot)
         local lvl = link and Call(detailed, link) or 0
         if not Num(lvl) then lvl = 0 end
-        if bestLevel == nil or lvl < bestLevel then best, bestLevel = link, lvl end
+        if bestLevel == nil or lvl < bestLevel then best, bestLevel, bestSlot = link, lvl, slot end
     end
-    return best
+    return best, bestSlot
 end
 
 -- The list as the panel shows it: a header row per slot group (in GROUPS order) followed by that
@@ -829,6 +834,7 @@ local ROW_H, WIDTH = 26, 470
 local DETAIL_W = 360    -- the detail pane to the right of the list
 local HEADER_H = 36     -- title row
 local BODY_Y = 74       -- below the title and the row of controls: column headings, and the detail pane
+M.BODY_Y = BODY_Y
 local LIST_Y = 92       -- the first row of the list
 local LIST_H = VISIBLE * ROW_H
 local FOOT_H = 46       -- room under the list for two lines of footer
@@ -1394,6 +1400,16 @@ function M:BuildUpgradePanel()
     end)
     p.equip:SetPoint("RIGHT", p, "TOPRIGHT", -10, -55)
     p.equip:Hide()
+    -- Your character with its slots, or every item in a list.
+    p.views = {}
+    for i, view in ipairs({ { "LIST", "List", 46 }, { "CHARACTER", "Character", 80 } }) do
+        local b = Chip(view[2], view[3], function() M:SetView(view[1]) end)
+        if i == 1 then b:SetPoint("RIGHT", p.close, "LEFT", -8, 0) else b:SetPoint("RIGHT", p.views[1], "LEFT", -4, 0) end
+        b.key = view[1]
+        p.views[i] = b
+    end
+    p.list = CreateFrame("Frame", nil, p)
+    p.list:SetAllPoints()
     -- In the middle of the empty list when it says why there is nothing, else out of the way in the title row
     -- (RefreshUpgrades places it).
     p.status = S.Text(p, 12, S.C.muted)
@@ -1409,13 +1425,13 @@ function M:BuildUpgradePanel()
     p.foot:SetWordWrap(true)
     p.foot:SetJustifyV("BOTTOM")
     if p.foot.SetMaxLines then p.foot:SetMaxLines(2) end
-    local scroll = CreateFrame("ScrollFrame", nil, p)
+    local scroll = CreateFrame("ScrollFrame", nil, p.list)
     -- Column headings, aligned with the right-hand columns of the rows below. Click one to sort by it;
     -- click it again to flip the direction.
     p.heads = {}
     for _, c in ipairs({ { "Item", "LEFT", 45, "NAME", 120 }, { "Score", "RIGHT", 10 + WIDTH - 20 - 162, "BIGGEST", 56 },
         { "Gain", "RIGHT", 10 + WIDTH - 20 - 104, "GAIN", 54 }, { "Price", "RIGHT", 10 + WIDTH - 20 - 4, "CHEAPEST", 70 } }) do
-        local h = CreateFrame("Button", nil, p)
+        local h = CreateFrame("Button", nil, p.list)
         h:SetSize(c[5], 14)
         h:SetPoint(c[2], p, "TOPLEFT", c[3], -BODY_Y - 8)
         h.text = S.Text(h, 10, S.C.muted)
@@ -1441,9 +1457,9 @@ function M:BuildUpgradePanel()
         local max = math.max(0, content:GetHeight() - sf:GetHeight())
         sf:SetVerticalScroll(math.max(0, math.min(max, sf:GetVerticalScroll() - delta * ROW_H * 3)))
     end)
-    ScrollThumb(p, scroll, content)
+    ScrollThumb(p.list, scroll, content)
     p.scroll, p.content = scroll, content
-    p.detail = M.BuildDetail(p)
+    p.detail = M.BuildDetail(p.list)
     p.rows = {}
     for i = 1, LIMIT do
         local r = CreateFrame("Button", nil, content)
@@ -1547,6 +1563,7 @@ function M:BuildUpgradePanel()
     end)
     p:SetScript("OnHide", function(f)
         M.pinnedKey, M.picked = nil, nil
+        if T.GearAdvisor.Overview then T.GearAdvisor.Overview.Reset() end
         f:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
         pcall(f.UnregisterEvent, f, "BAG_UPDATE_DELAYED")
     end)
@@ -1610,6 +1627,25 @@ function M:UpdateHeaders()
     end
 end
 
+function M:SetView(view)
+    T.db.market.upgradeView = view
+    self:RefreshUpgrades()
+end
+
+-- Open an item from the Character view in the list, kept selected, with its slot's heading at the top.
+function M:ShowInList(e)
+    self.pinnedKey, self.picked, self.detailEntry = e.key, true, e
+    self:SetView("LIST")
+    local p = self.upgradePanel
+    for i, r in ipairs(p.rows) do
+        if r.entry and GROUP_OF[r.entry.loc] == GROUP_OF[e.loc] then
+            local max = math.max(0, p.content:GetHeight() - p.scroll:GetHeight())
+            p.scroll:SetVerticalScroll(math.min(max, (i - 2) * ROW_H))
+            return
+        end
+    end
+end
+
 function M:RefreshUpgrades()
     local p = self.upgradePanel
     if not (p and p:IsShown()) then return end
@@ -1620,9 +1656,11 @@ function M:RefreshUpgrades()
     end
     if p.priceHint and p.price then p.priceHint:SetShown((p.price:GetText() or "") == "") end
     self:UpdateHeaders()
+    local character = T.db.market.upgradeView == "CHARACTER"
     local list, pending, hidden, filters, beaten, worse, skillHidden = {}, 0, 0, nil, 0, 0, 0
     do
-        local ok, l, n, _, h, f, b, w, sk = pcall(self.FindAll, self)
+        local ok, l, n, _, h, f, b, w, sk = pcall(self.FindAll, self,
+            character and (T.db.market.overviewSort or "BIGGEST") or nil)
         if ok then list, pending, hidden, filters, beaten, worse, skillHidden = l, n or 0, h or 0, f, b or 0, w or 0, sk or 0
         elseif T.ReportError then T:ReportError(l) end
     end
@@ -1649,6 +1687,42 @@ function M:RefreshUpgrades()
         p.equip:SetShown(count > 0)
         p.equip.text:SetText(count == 1 and "Equip 1 upgrade" or ("Equip %d upgrades"):format(count))
     end
+    for _, b in ipairs(p.views) do
+        local on = (b.key == "CHARACTER") == character
+        b.bg:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], on and 0.42 or 0.12)
+        b.text:SetTextColor(on and 1 or GOLD[1], on and 1 or GOLD[2], on and 1 or GOLD[3])
+    end
+    local wantsAuction = source == "ALL" or source == "AUCTION"
+    local empty = #list == 0 and (wantsAuction and not Num(store.scanned) and "Scan the auction house first"
+        or source == "CRAFT" and "Nothing you can craft is an upgrade"
+        or source == "OWNED" and "Nothing you own is an upgrade"
+        or hidden > 0 and "No gear matches the AH filters"
+        or maxGold > 0 and ("No gear under %s gold"):format(maxGold == math.floor(maxGold) and ("%d"):format(maxGold) or tostring(maxGold))
+        or "No gear upgrades found") or nil
+    p.list:SetShown(not character)
+    p.status:ClearAllPoints()
+    if #list == 0 and not character then p.status:SetPoint("CENTER", p.scroll, "CENTER", 0, 0)
+    else p.status:SetPoint("RIGHT", p.views[2], "LEFT", -10, 0) end
+    p.status:SetText(pending > 0 and ("Loading item data (%d left)..."):format(pending) or not character and empty or "")
+    if not wantsAuction then
+        p.foot:SetText(source == "CRAFT" and "Gear your professions can make, from the recipes Tempus has read. Material costs come from your last auction scan."
+            or "Gear in your bags and bank, and unbound gear your other characters hold, that would improve this character.")
+    elseif not Num(store.scanned) then
+        p.foot:SetText("No auction scan yet: scan the auction house to add its listings. Gear you can craft or already own is listed.")
+    else
+        p.foot:SetText(M.FootText(time() - store.scanned, filters and M.FilterSummary(filters) or nil, beaten, worse, skillHidden,
+            character and T.db.market.overviewSort ~= "VALUE" and "Ranked by how much your stats improve." or nil))
+    end
+    if character then
+        T.GearAdvisor.Overview.Refresh(p, list, empty)
+        return
+    end
+    if T.GearAdvisor.Overview then T.GearAdvisor.Overview.Hide() end
+    self:FillList(list)
+end
+
+function M:FillList(list)
+    local p = self.upgradePanel
     local layout = M.Layout(list)
     local maxRank = {}
     for _, e in ipairs(layout) do
@@ -1719,39 +1793,15 @@ function M:RefreshUpgrades()
     local max = math.max(0, #layout * ROW_H - VISIBLE * ROW_H)
     if p.scroll:GetVerticalScroll() > max then p.scroll:SetVerticalScroll(max) end
     p.scroll.UpdateThumb()
-    p.status:ClearAllPoints()
-    if #list == 0 then p.status:SetPoint("CENTER", p.scroll, "CENTER", 0, 0)
-    else p.status:SetPoint("RIGHT", p.close, "LEFT", -10, 0) end
-    local wantsAuction = source == "ALL" or source == "AUCTION"
-    if pending > 0 then
-        p.status:SetText(("Loading item data (%d left)..."):format(pending))
-    elseif #list == 0 and wantsAuction and not Num(store.scanned) then
-        p.status:SetText("Scan the auction house first")
-    elseif #list == 0 then
-        p.status:SetText(source == "CRAFT" and "Nothing you can craft is an upgrade"
-            or source == "OWNED" and "Nothing you own is an upgrade"
-            or hidden > 0 and "No gear matches the AH filters"
-            or maxGold > 0 and ("No gear under %s gold"):format(maxGold == math.floor(maxGold) and ("%d"):format(maxGold) or tostring(maxGold))
-            or "No gear upgrades found")
-    else
-        p.status:SetText("")
-    end
-    if wantsAuction then
-        p.foot:SetText(Num(store.scanned) and M.FootText(time() - store.scanned, filters and M.FilterSummary(filters) or nil, beaten, worse, skillHidden)
-            or "No auction scan yet: scan the auction house to add its listings. Gear you can craft or already own is listed.")
-    else
-        p.foot:SetText(source == "CRAFT" and "Gear your professions can make, from the recipes Tempus has read. Material costs come from your last auction scan."
-            or "Gear in your bags and bank, and unbound gear your other characters hold, that would improve this character.")
-    end
 end
 
 -- The line under the list: how old the scan is, how the list is ranked, and what was left out and why. Kept
 -- short enough for two lines of the window.
-function M.FootText(scanned, filterSummary, beaten, worse, skillHidden)
+function M.FootText(scanned, filterSummary, beaten, worse, skillHidden, ranking)
     if not scanned then return "" end
     local age = scanned >= 86400 and (math.floor(scanned / 86400) .. " d") or scanned >= 3600
         and (math.floor(scanned / 3600) .. " h") or (math.floor(scanned / 60) .. " min")
-    local text = ("Scanned %s ago. Ranked by how much your stats improve for the price."):format(age)
+    local text = ("Scanned %s ago. "):format(age) .. (ranking or "Ranked by how much your stats improve for the price.")
     if filterSummary then text = text .. " AH filters: " .. filterSummary .. "." end
     local out = {}
     if beaten > 0 then out[#out + 1] = beaten .. " no better than what you carry" end

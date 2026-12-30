@@ -1,6 +1,14 @@
 -- Generated from CHANGELOG.md by tools/gen_changelog.py. Do not edit by hand.
 local _, T = ...
 T.changelog = {
+    { version = "2.30.0", sections = {
+        { title = "Added", items = {
+            { 0, "|cffffffffYour character in Gear Advisor.|r Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click it to keep it there and see the item on your character. Rank by biggest gain or by best value for your gold. |cffffffffList|r at the top brings back the full list, and Tempus remembers which one you used last." },
+        } },
+        { title = "Fixed", items = {
+            { 0, "|cffffffffAttack power in Stat tooltips.|r Attack power the game lists among an item's stats now counts in the Attack power line." },
+        } },
+    } },
     { version = "2.29.0", sections = {
         { title = "Changed", items = {
             { 0, "|cffffffffGear Advisor opens in front.|r It used to open under the auction house, and over everything else it stayed on top. It now always opens in front, and goes behind another window when you click or open that window. Click Gear Advisor to bring it forward again. The auction house's buy confirmation is never covered." },

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.30.0
+
+### Added
+- **Your character in Gear Advisor.** Gear Advisor opens on your character with its gear slots around it, laid out like the game's character window. The slots most worth upgrading are numbered 1 to 5, and the same five are listed beside it with how much each one helps and what it costs. Hover a slot to see your stats now, after the swap, and the difference. Click it to keep it there and see the item on your character. Rank by biggest gain or by best value for your gold. **List** at the top brings back the full list, and Tempus remembers which one you used last.
+
+### Fixed
+- **Attack power in Stat tooltips.** Attack power the game lists among an item's stats now counts in the Attack power line.
+
 ## 2.29.0
 
 ### Changed

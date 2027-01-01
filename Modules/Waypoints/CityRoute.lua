@@ -91,15 +91,24 @@ local function Away(m, i, x, y)
     return sqrt(best), bx, by
 end
 
--- Ground height in a polygon: its corners, the nearer the heavier.
+-- Ground height in a polygon, level with its neighbor's along a shared edge, so it never jumps as you walk.
 local function Height(m, i, x, y)
-    local sum, total = 0, 0
-    for _, v in ipairs(m.polys[i]) do
-        local dx, dy = m.vx[v] - x, m.vy[v] - y
-        local w = 1 / (0.01 + dx * dx + dy * dy)
-        sum, total = sum + m.vz[v] * w, total + w
+    local p, vx, vy, vz = m.polys[i], m.vx, m.vy, m.vz
+    local _, cx, cy = Away(m, i, x, y)
+    local a, best, bestOff = p[1], vz[p[1]], huge
+    for k = 2, #p - 1 do
+        local b, c = p[k], p[k + 1]
+        local bx, by, dx, dy = vx[b] - vx[a], vy[b] - vy[a], vx[c] - vx[a], vy[c] - vy[a]
+        local det = bx * dy - by * dx
+        if math.abs(det) > 1e-9 then
+            local px, py = cx - vx[a], cy - vy[a]
+            local u, v = (px * dy - py * dx) / det, (bx * py - by * px) / det
+            -- How far outside this triangle of the polygon; 0 inside.
+            local off = math.max(0, -u, -v, u + v - 1)
+            if off < bestOff then bestOff, best = off, vz[a] + u * (vz[b] - vz[a]) + v * (vz[c] - vz[a]) end
+        end
     end
-    return sum / total
+    return best
 end
 
 -- The polygon at a place. `z` is its height if known. The game does not tell addons how high you stand, so
@@ -281,6 +290,12 @@ function R.From(route, x, y, high)
     local length = 0
     for i = 2, #px do length = length + sqrt((px[i] - px[i - 1]) ^ 2 + (py[i] - py[i - 1]) ^ 2) end
     return px, py, pz, length
+end
+
+-- Height of the ground under you, between two looks at the route.
+function R.Floor(route, x, y)
+    local at = route.at and Follow(route.map, route.at, x, y)
+    return at and Height(route.map, at, x, y)
 end
 
 -- A point some yards along a way, or its end.

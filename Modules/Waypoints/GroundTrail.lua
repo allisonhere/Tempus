@@ -14,7 +14,7 @@ local function Number(n) return not secret(n) and T.Num(n) end
 local EYE = 1.8       -- yards above your feet that the camera turns around
 local STEP = 0.4      -- yards between dots, close enough to melt into a ribbon
 local FIRST, REACH = 4, 36 -- starts past your character, who would otherwise be painted over
-local PIN_AHEAD, PIN_NEAR = 50, 22
+local PIN_AHEAD, PIN_NEAR = 55, 30 -- yards, as the crow flies: a close pin says little about the camera
 
 -- The camera stands `zoom` yards behind a point at eye height, looking at it. yaw is counterclockwise from north,
 -- pitch is how far it looks down. `focal` turns a slope into pixels.
@@ -54,7 +54,11 @@ function G.Aim(cam, dx, dy, dz, sx, sy, guess)
 end
 
 local cam = { yaw = 0, pitch = 0.35, zoom = 15, focal = 1 }
+G.cam = cam
 local offset = 0    -- camera direction against yours, from when the marker was last seen
+local aim = { pitch = cam.pitch }   -- the camera as last worked out, before easing
+local source, easeYaw, easePitch    -- what it was worked out from, and what is left of the last switch
+local last, eye = 0, nil            -- time of the last frame, and your eye height then
 
 local function Call(fn, ...)
     if type(fn) ~= "function" then return end
@@ -91,7 +95,7 @@ end
 
 -- Points the camera model where the real camera looks. The marker tells exactly; without it, or when what it says
 -- makes no sense, the camera is taken to follow you, as it does while you run.
-local function See(canvas, x, y, z)
+local function See(canvas, x, y, z, dt)
     local zoom = GetCameraZoom and GetCameraZoom()
     local fov = tonumber(GetCVar and GetCVar("cameraFov")) or 90
     cam.zoom = Number(zoom) and zoom or 15
@@ -99,29 +103,52 @@ local function See(canvas, x, y, z)
     cam.focal = canvas:GetHeight() * sqrt(16 * 16 + 9 * 9) / (18 * math.tan(math.rad(fov) / 2))
     local facing = GetPlayerFacing and GetPlayerFacing()
     if not Number(facing) then facing = nil end
-    local yaw, pitch, pin = facing and facing + offset or cam.yaw, cam.pitch, G.pin
+    local yaw, pitch, pin = facing and facing + offset or aim.yaw or 0, aim.pitch, G.pin
     local sx, sy
     -- A pin that just moved takes a moment to appear in its new place.
-    if pin and GetTime() - pin.at >= 0.3 then sx, sy = Marker(canvas) end
+    local far = pin and sqrt((pin.x - x) ^ 2 + (pin.y - y) ^ 2) or 0
+    if pin and GetTime() - pin.at >= 0.3 and far > PIN_NEAR * 0.7 then sx, sy = Marker(canvas) end
     local best, bestYaw, bestPitch
     if sx then
         for _, dz in ipairs(Heights(pin, x, y, z)) do
-            if G.Aim(cam, pin.x - x, pin.y - y, dz, sx, sy, yaw) and cam.pitch > -0.3 and cam.pitch < 1.5 then
+            if G.Aim(cam, pin.x - x, pin.y - y, dz + (pin.off or 0), sx, sy, yaw) and cam.pitch > -0.3 and cam.pitch < 1.5 then
                 local off = math.abs(Turn(cam.yaw - yaw)) + math.abs(cam.pitch - pitch)
                 if not best or off < best then best, bestYaw, bestPitch = off, cam.yaw, cam.pitch end
             end
         end
     end
     G.seen = { sx = sx, sy = sy, aimed = best ~= nil }
-    if best then
-        cam.yaw, cam.pitch = bestYaw, bestPitch
-        if facing then offset = Turn(bestYaw - facing) end
-        return true
+    if best and not pin.off then
+        -- Our height for a new pin can be a yard off. Take the one at which the view stays as it was.
+        pin.off = 0
+        if aim.sure and dt < 0.5 then
+            pin.off = math.max(-2, math.min(2, far * (math.tan(bestPitch - G.pitch))))
+            if G.Aim(cam, pin.x - x, pin.y - y, Heights(pin, x, y, z)[1] + pin.off, sx, sy, yaw) then bestYaw, bestPitch = cam.yaw, cam.pitch end
+        end
     end
-    -- Off screen for a while: the camera has swung back behind you.
-    offset = offset * 0.97
-    cam.yaw, cam.pitch = facing and facing + offset or yaw, pitch
-    return facing ~= nil
+    if best then
+        aim.sure = true
+        pin.off = pin.off * math.exp(-dt / 1.5) -- and slowly trust our height again
+        if facing then offset = Turn(bestYaw - facing) end
+    else
+        -- Off screen for a while, not just moved: the camera has swung back behind you.
+        if not pin or GetTime() - pin.at > 0.5 then offset = offset * math.exp(-dt / 0.5) end
+        bestYaw, bestPitch = facing and facing + offset or yaw, pitch
+    end
+    -- Another pin, or none, sees the camera a little differently. Ease over instead of jumping.
+    local from = best and pin or "you"
+    if from ~= source then
+        if source and dt < 0.5 then 
+            -- Your own turn since the last frame is not part of the difference.
+            easeYaw, easePitch = Turn(G.yaw + (facing and G.facing and facing - G.facing or 0) - bestYaw), G.pitch - bestPitch
+        else easeYaw, easePitch = 0, 0 end
+        source = from
+    end
+    easeYaw, easePitch = easeYaw * math.exp(-dt / 0.12), easePitch * math.exp(-dt / 0.3)
+    aim.yaw, aim.pitch = bestYaw, bestPitch
+    cam.yaw, cam.pitch = bestYaw + easeYaw, bestPitch + easePitch
+    G.yaw, G.pitch, G.facing = cam.yaw, cam.pitch, facing
+    return best ~= nil or facing ~= nil
 end
 
 -- The game has one map pin for everyone, and guide addons keep theirs on it. Theirs is put back when you arrive.
@@ -132,6 +159,7 @@ local theirs, lost, wait = nil, 0, 0
 
 function G.Begin()
     theirs, lost, wait = nil, 0, 0
+    aim.sure = false
 end
 
 function G.PinTaken(map, x, y)
@@ -157,23 +185,34 @@ function G.MovePin(route, px, py, pz, length)
     if lost > 0 and (not pin or pin.theirs) and (lost > TAKE_BACK or now < wait) then return end
     if pin and not pin.theirs then
         if pin.route == route then
-            -- How far along the way the pin is, if it is still on it.
-            local gone, near = 0, nil
+            -- Still on the way, and not too close?
+            local gone, on = 0, false
             for i = 2, #px do
                 local ax, ay = px[i - 1], py[i - 1]
                 local dx, dy = px[i] - ax, py[i] - ay
                 local d = sqrt(dx * dx + dy * dy)
                 local t = d > 0 and math.max(0, math.min(1, ((pin.x - ax) * dx + (pin.y - ay) * dy) / (d * d))) or 0
-                if (ax + dx * t - pin.x) ^ 2 + (ay + dy * t - pin.y) ^ 2 < 36 then near = gone + d * t break end
+                if (ax + dx * t - pin.x) ^ 2 + (ay + dy * t - pin.y) ^ 2 < 36 then on = true break end
                 gone = gone + d
-                if gone > PIN_AHEAD * 2 then break end
+                if gone > 400 then break end
             end
-            if near and (near > PIN_NEAR or pin.last) then return end
+            if on and (pin.last or (pin.x - px[1]) ^ 2 + (pin.y - py[1]) ^ 2 > PIN_NEAR ^ 2) then return end
         end
         if now - pin.at < 1 then return end
     end
     if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_SuperTrack) then return end
-    local x, y, z = W.Route.Along(px, py, pz, PIN_AHEAD)
+    local x, y, z, final = px[#px], py[#py], pz[#pz], true
+    for i = 2, #px do
+        -- Stretches can be long: look every few yards.
+        local dx, dy, dz = px[i] - px[i - 1], py[i] - py[i - 1], pz[i] - pz[i - 1]
+        local parts = math.max(1, math.ceil(sqrt(dx * dx + dy * dy) / 5))
+        for k = 1, parts do
+            local t = k / parts
+            local cx, cy = px[i - 1] + dx * t, py[i - 1] + dy * t
+            if (cx - px[1]) ^ 2 + (cy - py[1]) ^ 2 > PIN_AHEAD ^ 2 then x, y, z, final = cx, cy, pz[i - 1] + dz * t, false break end
+        end
+        if not final then break end
+    end
     local u, v = W.ToMap(route.id, x, y)
     if not u or (C_Map.CanSetUserWaypointOnMap and not Call(C_Map.CanSetUserWaypointOnMap, route.id)) then return end
     if not pin and not theirs then
@@ -185,7 +224,7 @@ function G.MovePin(route, px, py, pz, length)
     if ok then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
     W.placing = nil
     W:KeepPin()
-    G.pin = ok and { route = route, x = x, y = y, z = z, at = now, last = length <= PIN_AHEAD } or nil
+    G.pin = ok and { route = route, x = x, y = y, z = z, at = now, last = final } or nil
 end
 
 function G.DropPin()
@@ -214,32 +253,42 @@ local function Dot(canvas, i)
         dot.tempus = true
         dot:SetTexture("Interface\\AddOns\\Tempus\\media\\trail-glow")
         dot:SetBlendMode("ADD")
+        -- Glide between pixels instead of hopping from one to the next.
+        if dot.SetSnapToPixelGrid then dot:SetSnapToPixelGrid(false) dot:SetTexelSnappingBias(0) end
         canvas.dots[i] = dot
     end
     return dot
 end
 
--- Called every frame while there is a route. px, py, pz is the way ahead, last worked out from a moment ago.
+-- Called every frame while there is a route. px, py, pz is the way ahead, last worked out from a moment ago; x, y is
+-- where you are now. Dots stand on fixed places on the ground, counted back from the destination, so they stay put
+-- while you and the camera move.
 function G.Draw(canvas, px, py, pz, length, x, y)
-    local z = pz[1] + EYE
-    local used = 0
-    if See(canvas, x, y, z) then
+    local now = GetTime()
+    local dt = now - last
+    last = now
+    local floor = (W.route and W.Route.Floor(W.route, x, y) or pz[1]) + EYE
+    if not eye or dt > 0.5 or math.abs(floor - eye) > 4 then eye = floor
+    else eye = eye + (floor - eye) * (1 - math.exp(-dt / 0.06)) end
+    local z, used = eye, 0
+    if See(canvas, x, y, z, dt) then
         local color = W.TRAIL_COLOR
         local flat = math.max(0.45, math.min(1, sin(math.max(0, cam.pitch)) + 0.15))
-        local now, gone = GetTime(), 0
-        -- Dots keep their place on the ground as you walk: they are counted back from the destination.
-        local at = length - math.floor((length - FIRST) / STEP) * STEP
+        local walked = sqrt((x - px[1]) ^ 2 + (y - py[1]) ^ 2)
+        local gone, at = 0, length % STEP
         for i = 2, #px do
             local ax, ay, az = px[i - 1], py[i - 1], pz[i - 1]
-            if i == 2 then ax, ay = x, y end
             local dx, dy, dz = px[i] - ax, py[i] - ay, pz[i] - az
-            local d = sqrt((px[i] - px[i - 1]) ^ 2 + (py[i] - py[i - 1]) ^ 2)
-            while at <= gone + d and at <= REACH do
+            local d = sqrt(dx * dx + dy * dy)
+            while at <= gone + d and at - walked <= REACH do
                 local t = d > 0 and (at - gone) / d or 0
-                local sx, sy, depth = G.Project(cam, ax + dx * t - x, ay + dy * t - y, az + dz * t + 0.1 - z)
+                local ex, ey = ax + dx * t - x, ay + dy * t - y
+                local near = sqrt(ex * ex + ey * ey) - FIRST
+                local sx, sy, depth
+                if near > 0 then sx, sy, depth = G.Project(cam, ex, ey, az + dz * t + 0.1 - z) end
                 if sx then
-                    -- A brighter wave runs along the trail toward the destination.
-                    local wave = ((length - at) + now * 9) % 9 / 9
+                    -- A brighter wave runs along the trail toward the destination, faster than you can.
+                    local wave = ((length - at) + now * 16) % 12 / 12
                     wave = math.max(0, 1 - math.abs(wave - 0.5) * 5)
                     local size = cam.focal * (1.3 + 0.6 * wave) / depth
                     used = used + 1
@@ -248,13 +297,13 @@ function G.Draw(canvas, px, py, pz, length, x, y)
                     dot:SetPoint("CENTER", canvas, "CENTER", sx, sy)
                     dot:SetSize(size, size * flat)
                     dot:SetVertexColor(color[1], color[2], color[3])
-                    dot:SetAlpha((0.3 + 0.4 * wave) * math.min(1, (REACH - at) / 12))
+                    dot:SetAlpha((0.3 + 0.4 * wave) * math.max(0, math.min(1, near / 2, (REACH - at + walked) / 12)))
                     dot:Show()
                 end
                 at = at + STEP
             end
             gone = gone + d
-            if at > REACH then break end
+            if at - walked > REACH then break end
         end
     end
     for i = used + 1, canvas.used or 0 do canvas.dots[i]:Hide() end

@@ -218,6 +218,49 @@ marker.GetCenter, C_Navigation.GetDistance = honest, nil
 W.lastPin = nil W:FromMapPin()
 assert(W.db.target.label == "Bank", "a late report of our own pin changes nothing")
 
+-- Guide addons keep their own pin on the map. Theirs never becomes the destination, the trail stays, and it is put
+-- back at the end. One steps aside when its pin is taken; the other never does.
+local function Same(p, x, y) return p and math.abs(p.position.x - x) < 1e-3 and math.abs(p.position.y - y) < 1e-3 end
+WorldMapFrame = nil
+for _, stubborn in ipairs({ false, true }) do
+    SlashCmdList.TEMPUSCITY("clear")
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1453, 0.6, 0.6))
+    assert(W.db.target.label == "Map waypoint")
+    Stand("Dungar Longdrink")
+    SlashCmdList.TEMPUSCITY("einris")
+    local target, taken = W.db.target, 0
+    assert(target.label == "Hunter" and not Same(pin, 0.6, 0.6), "ours is on the map")
+    for i = 1, 200 do
+        local x, y, z = R.Along(W.way.x, W.way.y, W.way.z, 1)
+        me.facing = math.atan2(y - me.y, x - me.x)
+        me.x, me.y, me.z, real.yaw, clock = x, y, z, me.facing, clock + 0.15
+        if not Same(pin, 0.6, 0.6) and (stubborn and i % 10 == 0 or i == 13) then
+            tracked, taken = true, taken + 1
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1453, 0.6, 0.6))
+        end
+        W:Update() Frame()
+        assert(W.db.target == target, "a guide's pin is not a destination")
+        assert(W.canvas.shown and W.canvas.used > 5, "the trail stays")
+    end
+    assert(stubborn and taken == 4 and Same(pin, 0.6, 0.6) or not stubborn and taken == 1 and not Same(pin, 0.6, 0.6), "pin after " .. taken)
+    SlashCmdList.TEMPUSCITY("clear")
+    assert(Same(pin, 0.6, 0.6) and not W.db.target and not G.pin, "the guide's pin is back")
+    W:FromMapPin() W:Update()
+    assert(not W.db.target, "and is not picked up as a destination")
+end
+-- With the map open a guide's known pin is still not yours, and nothing touches the pin in combat.
+SlashCmdList.TEMPUSCITY("bank")
+WorldMapFrame = { IsShown = function() return true end, GetMapID = function() return 1453 end, GetCanvas = widget }
+C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1453, 0.6, 0.6))
+assert(W.db.target.label == "Bank")
+clock, combat = clock + 10, true
+local sets = pinsSet
+W:Update() SlashCmdList.TEMPUSCITY("clear") W:Update()
+assert(pinsSet == sets)
+combat = false W:Update()
+pin = nil W:FromMapPin()
+SlashCmdList.TEMPUSCITY("bank")
+
 -- Your own map pin wins over ours.
 C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1453, 0.5, 0.5))
 assert(W.db.target.label == "Map waypoint")
@@ -232,7 +275,7 @@ assert(W.db.target.label:find("Alchemy") and not win.shown)
 SlashCmdList.TEMPUSCITY("zzz")
 assert(said[#said]:find("No match") and win.shown)
 SlashCmdList.TEMPUSCITY("clear")
-assert(not W.db.target and not W.way and not pin)
+assert(not W.db.target and not W.way and Same(pin, 0.5, 0.5), "the pin from before is back")
 map = 1429
 win.shown = false
 SlashCmdList.TEMPUSCITY("bank")

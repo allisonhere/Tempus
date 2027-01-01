@@ -297,4 +297,4 @@ function R.Along(px, py, pz, yards)
     return px[#px], py[#py], pz[#pz]
 end
 
-R.Away, R.Find = Away, Find
+R.Away, R.Find, R.Height = Away, Find, Height

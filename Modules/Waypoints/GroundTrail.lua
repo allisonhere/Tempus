@@ -124,10 +124,38 @@ local function See(canvas, x, y, z)
     return facing ~= nil
 end
 
+-- The game has one map pin for everyone, and guide addons keep theirs on it. Theirs is put back when you arrive.
+-- When one takes the pin back on the way, ours returns a few times (guides step aside for it), then theirs stays;
+-- the camera can be told from theirs as well when it stands in this city.
+local TAKE_BACK, WAIT = 3, 3
+local theirs, lost, wait = nil, 0, 0
+
+function G.Begin()
+    theirs, lost, wait = nil, 0, 0
+end
+
+function G.PinTaken(map, x, y)
+    G.pin, lost, wait = nil, lost + 1, GetTime() + WAIT
+    theirs = map and { map, x, y } or nil
+    local route = W.route
+    if not theirs or not route or map ~= route.id then return end
+    local wx, wy = W.ToWorld(map, x, y)
+    local at = wx and W.Route.Find(route.map, wx, wy, nil, true)
+    if at then G.pin = { route = route, x = wx, y = wy, z = W.Route.Height(route.map, at, wx, wy), at = GetTime(), theirs = true } end
+end
+
+-- The pin became yours: nothing of ours to tidy up.
+function G.Forget()
+    G.pin, theirs = nil, nil
+end
+
 -- Keeps the map pin on the route some way ahead. Moving it is rare: when you come near it or the route changes.
+-- Not in combat, when the map may not touch its pins for an addon.
 function G.MovePin(route, px, py, pz, length)
     local now, pin = GetTime(), G.pin
-    if pin then
+    if InCombatLockdown and InCombatLockdown() then return end
+    if lost > 0 and (not pin or pin.theirs) and (lost > TAKE_BACK or now < wait) then return end
+    if pin and not pin.theirs then
         if pin.route == route then
             -- How far along the way the pin is, if it is still on it.
             local gone, near = 0, nil
@@ -148,6 +176,10 @@ function G.MovePin(route, px, py, pz, length)
     local x, y, z = W.Route.Along(px, py, pz, PIN_AHEAD)
     local u, v = W.ToMap(route.id, x, y)
     if not u or (C_Map.CanSetUserWaypointOnMap and not Call(C_Map.CanSetUserWaypointOnMap, route.id)) then return end
+    if not pin and not theirs then
+        local map, tx, ty = W.PinNow()
+        if map then theirs = { map, tx, ty } end
+    end
     W.placing = true
     local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(route.id, u, v))
     if ok then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
@@ -157,11 +189,20 @@ function G.MovePin(route, px, py, pz, length)
 end
 
 function G.DropPin()
-    if not G.pin then return end
+    -- In combat it waits: W:Update asks again.
+    if not G.pin or (InCombatLockdown and InCombatLockdown()) then return end
+    local mine = not G.pin.theirs
     G.pin, offset = nil, 0
+    if not mine then theirs = nil return end
     W.placing = true
-    if C_SuperTrack then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
-    if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+    if theirs then
+        pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(theirs[1], theirs[2], theirs[3]))
+        pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+        theirs = nil
+    else
+        pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false)
+        pcall(C_Map.ClearUserWaypoint)
+    end
     W.placing = nil
     W:KeepPin()
 end

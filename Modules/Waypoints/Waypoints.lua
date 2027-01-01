@@ -156,13 +156,27 @@ function W:FromMapPin()
         local u, v = W.ToMap(map, ours.x, ours.y)
         if u and math.abs(u - x) < 0.001 and math.abs(v - y) < 0.001 then return end
     end
-    if self.Ground then self.Ground.Record("otherpin " .. tostring(sig)) end
+    if self.route then
+        self.Ground.Record("otherpin " .. tostring(sig))
+        -- On the way to a place in a city, only a pin placed by hand on the open map is a new destination. Guide
+        -- addons put their own pin back now and then, with the map open too: one seen before is theirs.
+        local open = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
+        if not (map and open and self.db.mapClick ~= false) or self.theirPins[sig] then
+            if sig then self.theirPins[sig] = true end
+            return self.Ground.PinTaken(map, x, y)
+        end
+    end
     if not map or not self.db or self.db.mapClick == false then return end
     self.db.target = { map = map, x = x, y = y, label = "Map waypoint" }
-    if self.Ground then self.Ground.pin = nil end -- your pin took the place of ours
+    if self.Ground then self.Ground.Forget() end -- your pin took the place of ours
     self.db.mapHintDone = true
     T:Print("Waypoint: Map waypoint (%.1f, %.1f).", x * 100, y * 100)
     self:Update()
+end
+
+function W.PinNow()
+    local readable, map, x, y = MapPin()
+    if readable then return map, x, y end
 end
 
 -- The pin on the map now is ours, or gone: not something you clicked.
@@ -217,11 +231,15 @@ function W:Command(text, city)
         T:Print("Unknown map ID.") return
     end
     if city and point then point.city = city end
+    local routed = self.route ~= nil
     self:EndRoute()
     self.db.target = point or nil
     -- Any new or cleared destination retires the game's map pin, so the two never disagree.
-    if self.db.mapClick ~= false and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
-    self.lastPin = nil
+    -- A city route takes the pin over itself, and has given it back by now.
+    if not (point and city or routed and not point) then
+        if self.db.mapClick ~= false and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+        self.lastPin = nil
+    end
     T:Print(point and ("Waypoint: %s (%.1f, %.1f)."):format(point.label, point.x * 100, point.y * 100) or "Waypoint cleared.")
     self:Update()
 end
@@ -296,7 +314,7 @@ end
 
 -- World yards to a place on a map, from the map's own corners.
 local corners = {}
-function W.ToMap(id, x, y)
+local function Corners(id)
     local c = corners[id]
     if not c then
         if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
@@ -309,6 +327,17 @@ function W.ToMap(id, x, y)
         c = { ax, ay, bx, by }
         corners[id] = c
     end
+    return c
+end
+
+function W.ToWorld(id, u, v)
+    local c = Corners(id)
+    if c then return c[1] + v * (c[3] - c[1]), c[2] + u * (c[4] - c[2]) end
+end
+
+function W.ToMap(id, x, y)
+    local c = Corners(id)
+    if not c then return end
     return (y - c[2]) / (c[4] - c[2]), (x - c[1]) / (c[3] - c[1])
 end
 
@@ -349,7 +378,9 @@ function W:UpdateRoute(target)
         self:EndRoute()
         local route = self.Route.To(target.map, target.city)
         if not route then return end
-        route.target, self.route = target, route
+        route.target, self.route, self.theirPins = target, route, {}
+        if self.lastPin then self.theirPins[self.lastPin] = true end
+        self.Ground.Begin()
         self.Ground.Record("start")
     end
     local x, y = Position()
@@ -412,7 +443,7 @@ function W:Update()
     if self.mini then self.mini:Hide() end
     if self.world then self.world:Hide() end
     if not target then
-        if self.route then self:EndRoute() end
+        if self.route or (self.Ground and self.Ground.pin) then self:EndRoute() end
         self.arrow:SetShown(not T.db.locked)
         if not T.db.locked then
             self.arrow.tex:Show()

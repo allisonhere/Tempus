@@ -150,6 +150,13 @@ function W:FromMapPin()
     local sig = map and (map .. ":" .. x .. ":" .. y)
     if sig == self.lastPin then return end
     self.lastPin = sig
+    -- The game can report our own pin late.
+    local ours = map and self.Ground and self.Ground.pin
+    if ours and map == ours.route.id then
+        local u, v = W.ToMap(map, ours.x, ours.y)
+        if u and math.abs(u - x) < 0.001 and math.abs(v - y) < 0.001 then return end
+    end
+    if self.Ground then self.Ground.Record("otherpin " .. tostring(sig)) end
     if not map or not self.db or self.db.mapClick == false then return end
     self.db.target = { map = map, x = x, y = y, label = "Map waypoint" }
     if self.Ground then self.Ground.pin = nil end -- your pin took the place of ours
@@ -326,6 +333,7 @@ local function OnFrame(canvas)
     if not ok then
         W.Ground.Hide(canvas)
         W.way = nil
+        W.Ground.Record("error " .. tostring(err))
         if not W.trailFailed then W.trailFailed = true T:Print("The trail cannot be drawn: %s", tostring(err)) end
     end
 end
@@ -342,6 +350,7 @@ function W:UpdateRoute(target)
         local route = self.Route.To(target.map, target.city)
         if not route then return end
         route.target, self.route = target, route
+        self.Ground.Record("start")
     end
     local x, y = Position()
     if x and not (UnitOnTaxi and UnitOnTaxi("player")) then
@@ -360,6 +369,8 @@ function W:UpdateRoute(target)
         self.canvas = canvas
     end
     self.canvas:SetShown(self.way ~= nil)
+    self.ticks = (self.ticks or 0) + 1
+    if self.ticks % 3 == 0 then self.Ground.Record("tick", x, y) end
     return self.way ~= nil
 end
 

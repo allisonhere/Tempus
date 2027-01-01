@@ -192,8 +192,31 @@ assert(not W.mini.trail[1].shown and not W.world.trail[1].shown and not W.canvas
 W.db.cityTrail = true W:Update()
 assert(pin and W.canvas.shown)
 
--- With the game's marker turned off, the trail goes by where you face.
-nav = false clock = clock + 1 Frame()
+-- With the game's marker turned off, behind you, or nonsense, the trail goes by where you face and stays.
+nav = false clock = clock + 1 Frame() assert(W.canvas.used > 5, "no marker") nav = true
+local honest = marker.GetCenter
+for _, at in ipairs({ { 800, 5000 }, { 800, -4000 }, { -900, 450 } }) do
+    marker.GetCenter = function() return at[1], at[2] end
+    for _ = 1, 40 do clock = clock + 0.02 Frame() assert(W.canvas.used > 5, "a strange marker never stops the trail") end
+end
+marker.GetCenter = honest
+
+-- The game may draw the pin far above or below the floor. Its distance tells, and the dots stay on the ground.
+for _, lift in ipairs({ -38, 24, 60 }) do
+    local function High() return G.Project(real, G.pin.x - me.x, G.pin.y - me.y, G.pin.z + lift - me.z - 1.8) end
+    local sx, sy = High()
+    if sx and math.abs(sx) < WIDTH / 2 and math.abs(sy) < HEIGHT / 2 then
+        marker.GetCenter = function() local u, v = High() return u + WIDTH / 2, v + HEIGHT / 2 end
+        C_Navigation.GetDistance = function() return math.sqrt((G.pin.x - me.x) ^ 2 + (G.pin.y - me.y) ^ 2 + (G.pin.z + lift - me.z) ^ 2) end
+        clock = clock + 1
+        for _ = 1, 3 do Frame() end
+        local worst, count = Worst()
+        assert(count > 5) near(worst, 0, 12, "pin drawn " .. lift .. " yards off the floor")
+    end
+end
+marker.GetCenter, C_Navigation.GetDistance = honest, nil
+W.lastPin = nil W:FromMapPin()
+assert(W.db.target.label == "Bank", "a late report of our own pin changes nothing")
 
 -- Your own map pin wins over ours.
 C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1453, 0.5, 0.5))

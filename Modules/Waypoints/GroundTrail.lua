@@ -55,7 +55,6 @@ end
 
 local cam = { yaw = 0, pitch = 0.35, zoom = 15, focal = 1 }
 local offset = 0    -- camera direction against yours, from when the marker was last seen
-local works = false -- the marker has been seen at least once; some people turn it off
 
 local function Call(fn, ...)
     if type(fn) ~= "function" then return end
@@ -78,46 +77,51 @@ local function Marker(canvas)
     return x * scale - cx, y * scale - cy
 end
 
--- Points the camera model where the real camera looks. False when that cannot be told, so nothing wrong is drawn.
+-- Heights the marker may be drawn at, from eye height. The game chooses it, and inside a city that is not always the
+-- floor: its distance to the pin tells how far above or below you it really is.
+local function Heights(pin, x, y, z)
+    local ground = pin.z - z
+    local far = Call(C_Navigation and C_Navigation.GetDistance)
+    local flat = (pin.x - x) ^ 2 + (pin.y - y) ^ 2
+    if not Number(far) or far * far < flat + 9 then return { ground } end
+    local off = sqrt(far * far - flat)
+    if math.abs(off - math.abs(ground + EYE)) < 3 then return { ground } end
+    return { off - EYE, -off - EYE }
+end
+
+-- Points the camera model where the real camera looks. The marker tells exactly; without it, or when what it says
+-- makes no sense, the camera is taken to follow you, as it does while you run.
 local function See(canvas, x, y, z)
     local zoom = GetCameraZoom and GetCameraZoom()
-    if not Number(zoom) then return false end
     local fov = tonumber(GetCVar and GetCVar("cameraFov")) or 90
-    cam.zoom = zoom
+    cam.zoom = Number(zoom) and zoom or 15
     -- The setting is the diagonal view angle of a 16:9 picture.
     cam.focal = canvas:GetHeight() * sqrt(16 * 16 + 9 * 9) / (18 * math.tan(math.rad(fov) / 2))
     local facing = GetPlayerFacing and GetPlayerFacing()
     if not Number(facing) then facing = nil end
-    local pin = G.pin
-    if pin then
-        -- A pin that just moved takes a moment to appear in its new place.
-        local moving = GetTime() - pin.at < 0.3
-        local sx, sy
-        if not moving then sx, sy = Marker(canvas) end
-        if sx and G.Aim(cam, pin.x - x, pin.y - y, pin.z - z, sx, sy, facing and facing + offset or cam.yaw) then
-            works = true
-            if facing then offset = Turn(cam.yaw - facing) end
-            return true
-        end
-        if not facing then return false end
-        -- The marker is off screen. The camera normally follows you, so keep its angle to you, unless that says the
-        -- marker should be in plain sight: then the camera has been turned by hand.
-        cam.yaw = facing + offset
-        if not sx and not moving and works then
-            local px, py = G.Project(cam, pin.x - x, pin.y - y, pin.z - z)
-            local w, h = canvas:GetWidth() / 2 * 0.85, canvas:GetHeight() / 2 * 0.85
-            if px and math.abs(px) < w and math.abs(py) < h then
-                if offset == 0 then return false end
-                offset, cam.yaw = 0, facing
-                px, py = G.Project(cam, pin.x - x, pin.y - y, pin.z - z)
-                return not (px and math.abs(px) < w and math.abs(py) < h)
+    local yaw, pitch, pin = facing and facing + offset or cam.yaw, cam.pitch, G.pin
+    local sx, sy
+    -- A pin that just moved takes a moment to appear in its new place.
+    if pin and GetTime() - pin.at >= 0.3 then sx, sy = Marker(canvas) end
+    local best, bestYaw, bestPitch
+    if sx then
+        for _, dz in ipairs(Heights(pin, x, y, z)) do
+            if G.Aim(cam, pin.x - x, pin.y - y, dz, sx, sy, yaw) and cam.pitch > -0.3 and cam.pitch < 1.5 then
+                local off = math.abs(Turn(cam.yaw - yaw)) + math.abs(cam.pitch - pitch)
+                if not best or off < best then best, bestYaw, bestPitch = off, cam.yaw, cam.pitch end
             end
         end
+    end
+    G.seen = { sx = sx, sy = sy, aimed = best ~= nil }
+    if best then
+        cam.yaw, cam.pitch = bestYaw, bestPitch
+        if facing then offset = Turn(bestYaw - facing) end
         return true
     end
-    if not facing then return false end
-    cam.yaw = facing + offset
-    return true
+    -- Off screen for a while: the camera has swung back behind you.
+    offset = offset * 0.97
+    cam.yaw, cam.pitch = facing and facing + offset or yaw, pitch
+    return facing ~= nil
 end
 
 -- Keeps the map pin on the route some way ahead. Moving it is rare: when you come near it or the route changes.
@@ -215,6 +219,22 @@ function G.Draw(canvas, px, py, pz, length, x, y)
     for i = used + 1, canvas.used or 0 do canvas.dots[i]:Hide() end
     canvas.used = used
     return used
+end
+
+-- Test build only: what the trail saw, a few times a second, kept in the saved settings to read after a reload.
+function G.Record(what, x, y)
+    if not TempusDB then return end
+    local log = TempusDB.trailLog
+    if not log or what == "start" then log = {} TempusDB.trailLog = log end
+    if #log > 600 then return end
+    local function r(v) return Number(v) and math.floor(v * 100 + 0.5) / 100 or tostring(v) end
+    local N, pin, seen, way, c = C_Navigation or {}, G.pin, G.seen or {}, W.way, W.canvas
+    log[#log + 1] = table.concat({ r(GetTime()), what, "me", r(x), r(y), way and r(way.z[1]) or "-", "face", r(GetPlayerFacing and GetPlayerFacing()),
+        "zoom", r(GetCameraZoom and GetCameraZoom()), "pin", pin and r(pin.x) or "-", pin and r(pin.y) or "-", pin and r(pin.z) or "-",
+        "dist", r(Call(N.GetDistance)), "state", r(Call(N.GetTargetState)), "valid", r(Call(N.HasValidScreenPosition)),
+        "clamped", r(Call(N.WasClampedToScreen)), "mark", r(seen.sx), r(seen.sy), "aimed", tostring(seen.aimed),
+        "cam", r(cam.yaw), r(cam.pitch), r(cam.focal), "way", way and r(way.length) or "-", "dots", c and c.used or "-",
+        "shown", tostring(c and c:IsShown()), "in", tostring(IsIndoors and IsIndoors()), "fov", r(GetCVar and tonumber(GetCVar("cameraFov"))) }, " ")
 end
 
 function G.Hide(canvas)

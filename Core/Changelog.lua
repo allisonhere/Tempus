@@ -5,6 +5,7 @@ T.changelog = {
         { title = "Added", items = {
             { 0, "|cffffffffYour character with your next upgrades.|r |cff9fd6ff/tempus gear|r opens your character with its gear slots around it, laid out like the game's character window. The five slots most worth upgrading are numbered. Hover a slot to see your stats now, after the swap and the difference. Click it to list everything that would improve it, cheaper items included, and hover an item to see it on your character." },
             { 0, "|cffffffffMissing flight connections.|r At a flight master, red lines and markers show which stops you still need to learn to reach a destination you cannot fly to. Hover over the destination to see their names. Turn it off under Convenience > Flight timer." },
+            { 0, "|cffffffffCity Navigator.|r In a capital city, type |cff9fd6ff/tcity|r and click where you want to go: bank, auction house, trainers and more, with a search box. A glowing trail on the ground ahead leads you there through the streets, bridges and ramps, and both maps show the way. |cff9fd6ff/tcity bank|r goes straight there. The trail hides in combat and can be turned off under City Navigator." },
             { 0, "|cffffffffHunter Aspects.|r Hunters get an Aspects button next to Traps and Tracking. Click it for a row of the Aspects you know, in combat too. A line marks the active one when the game reports it. Adjust it under Combat > Hunter, and unlock the UI to move it." },
         } },
         { title = "Changed", items = {

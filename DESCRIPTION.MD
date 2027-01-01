@@ -58,6 +58,7 @@ Type `/tempus prof` for a leveling guide, trainer locations you can click to set
 
 **Map and travel**
 - Square minimap, info bar, and XP and reputation bars
+- City Navigator: type `/tcity` in a capital, pick a trainer, bank or auction house, and follow a glowing trail on the ground to it
 - `/way` waypoints with a compass and map pins
 - Flight timer that learns how long each route takes, and red lines on the flight map to stops you have not learned yet
 - Minimap icons for the ore and herbs you have gathered

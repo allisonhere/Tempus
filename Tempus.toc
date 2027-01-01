@@ -64,6 +64,9 @@ Modules\Nodes\Nodes.lua
 Modules\Nodes\Pages.lua
 Modules\Waypoints\Waypoints.lua
 Modules\Waypoints\Cities.lua
+Modules\Waypoints\CityMaps.lua
+Modules\Waypoints\CityRoute.lua
+Modules\Waypoints\GroundTrail.lua
 Modules\Waypoints\Navigator.lua
 Modules\Waypoints\Pages.lua
 

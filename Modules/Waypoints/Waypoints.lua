@@ -144,6 +144,7 @@ end
 -- A new map pin replaces whatever destination was set before. Called on the game's event and from the
 -- refresh tick, so a missed event cannot leave the compass on the old destination.
 function W:FromMapPin()
+    if self.placing then return end
     local readable, map, x, y = MapPin()
     if not readable then return end
     local sig = map and (map .. ":" .. x .. ":" .. y)
@@ -151,9 +152,16 @@ function W:FromMapPin()
     self.lastPin = sig
     if not map or not self.db or self.db.mapClick == false then return end
     self.db.target = { map = map, x = x, y = y, label = "Map waypoint" }
+    if self.Ground then self.Ground.pin = nil end -- your pin took the place of ours
     self.db.mapHintDone = true
     T:Print("Waypoint: Map waypoint (%.1f, %.1f).", x * 100, y * 100)
     self:Update()
+end
+
+-- The pin on the map now is ours, or gone: not something you clicked.
+function W:KeepPin()
+    local readable, map, x, y = MapPin()
+    if readable then self.lastPin = map and (map .. ":" .. x .. ":" .. y) end
 end
 
 -- A note on the world map, so the Ctrl+click is discoverable. The map's bottom strip is where coordinate
@@ -201,7 +209,8 @@ function W:Command(text, city)
     if point and not (C_Map and C_Map.GetMapInfo(point.map)) then
         T:Print("Unknown map ID.") return
     end
-    if city and point then point.city = true end
+    if city and point then point.city = city end
+    self:EndRoute()
     self.db.target = point or nil
     -- Any new or cleared destination retires the game's map pin, so the two never disagree.
     if self.db.mapClick ~= false and C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
@@ -240,32 +249,118 @@ local function Pin(parent)
     return p
 end
 
--- Anchor the trail to its pin so both disappear together. x,y run from player to pin
--- in map pixels, already rotated and clipped for the minimap.
-local function Trail(pin, x, y)
-    local pool = pin.trail
-    local length = x and math.sqrt(x*x + y*y) or 0
-    local count = math.min(48, math.floor((length - 14) / 12))
-    if count < 1 then count = 0 end
-    local phase = count > 0 and (GetTime() * 2 % 1) or 0
-    for i = 1, count do
-        local dot = pool[i]
-        if not dot then
-            dot = pin:CreateTexture(nil, "ARTWORK")
-            dot:SetTexture("Interface\\Cooldown\\star4")
-            dot:SetBlendMode("ADD")
-            dot:SetVertexColor(1, 0.76, 0.23)
-            dot:SetSize(14, 14)
-            pool[i] = dot
+W.TRAIL_COLOR = { 1, 0.76, 0.23 }
+
+-- The route on a map: dots that run toward the pin. xs, ys are its points in pixels from the pin; on the minimap
+-- only those within `half` of its middle (cx, cy from the pin) are drawn.
+local function Trail(pin, xs, ys, cx, cy, half)
+    local pool, used = pin.trail, 0
+    if xs then
+        local phase, gone, at = GetTime() * 2 % 1 * 12, 0, nil
+        at = phase
+        for i = 2, #xs do
+            local dx, dy = xs[i] - xs[i - 1], ys[i] - ys[i - 1]
+            local d = math.sqrt(dx * dx + dy * dy)
+            while at <= gone + d and used < 150 do
+                local t = d > 0 and (at - gone) / d or 0
+                local x, y = xs[i - 1] + dx * t, ys[i - 1] + dy * t
+                if not half or (x - cx) ^ 2 + (y - cy) ^ 2 < half * half then
+                    used = used + 1
+                    local dot = pool[used]
+                    if not dot then
+                        dot = pin:CreateTexture(nil, "ARTWORK")
+                        dot:SetTexture("Interface\\AddOns\\Tempus\\media\\trail-glow")
+                        dot:SetBlendMode("ADD")
+                        dot:SetVertexColor(W.TRAIL_COLOR[1], W.TRAIL_COLOR[2], W.TRAIL_COLOR[3])
+                        dot:SetSize(15, 15)
+                        pool[used] = dot
+                    end
+                    dot:ClearAllPoints()
+                    dot:SetPoint("CENTER", pin, "CENTER", x, y)
+                    dot:Show()
+                end
+                at = at + 12
+            end
+            gone = gone + d
         end
-        local fraction = (i - 1 + phase) / count
-        local offset = (10 + (length - 20) * (1 - fraction)) / length
-        dot:ClearAllPoints()
-        dot:SetPoint("CENTER", pin, "CENTER", -x * offset, -y * offset)
-        dot:SetAlpha(0.95 - 0.4 * (1 - fraction))
-        dot:Show()
     end
-    for i = count + 1, #pool do pool[i]:Hide() end
+    for i = used + 1, #pool do pool[i]:Hide() end
+end
+
+-- World yards to a place on a map, from the map's own corners.
+local corners = {}
+function W.ToMap(id, x, y)
+    local c = corners[id]
+    if not c then
+        if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
+        local _, a = C_Map.GetWorldPosFromMapPos(id, CreateVector2D(0, 0))
+        local _, b = C_Map.GetWorldPosFromMapPos(id, CreateVector2D(1, 1))
+        if not a or not b then return end
+        local ax, ay = a:GetXY()
+        local bx, by = b:GetXY()
+        if not (Number(ax) and Number(ay) and Number(bx) and Number(by)) or ax == bx or ay == by then return end
+        c = { ax, ay, bx, by }
+        corners[id] = c
+    end
+    return (y - c[2]) / (c[4] - c[2]), (x - c[1]) / (c[3] - c[1])
+end
+
+local function Position()
+    if not UnitPosition then return end
+    local x, y = UnitPosition("player")
+    if Number(x) and Number(y) then return x, y end
+end
+
+function W:EndRoute()
+    self.route, self.way = nil, nil
+    if self.canvas then self.Ground.Hide(self.canvas) self.canvas:Hide() end
+    if self.Ground then self.Ground.DropPin() end
+end
+
+local function OnFrame(canvas)
+    local way = W.way
+    local x, y = Position()
+    if not way or not x or (InCombatLockdown and InCombatLockdown()) then return W.Ground.Hide(canvas) end
+    -- Runs every frame, so a failure is said once and the trail stays off until the next route.
+    local ok, err = pcall(W.Ground.Draw, canvas, way.x, way.y, way.z, way.length, x, y)
+    if not ok then
+        W.Ground.Hide(canvas)
+        W.way = nil
+        if not W.trailFailed then W.trailFailed = true T:Print("The trail cannot be drawn: %s", tostring(err)) end
+    end
+end
+
+-- Works out the way from where you stand, a few times a second. True while there is a route to follow.
+function W:UpdateRoute(target)
+    self.way = nil
+    if not target.city or self.db.cityTrail == false or not self.Route then
+        if self.route then self:EndRoute() end
+        return
+    end
+    if not self.route or self.route.target ~= target then
+        self:EndRoute()
+        local route = self.Route.To(target.map, target.city)
+        if not route then return end
+        route.target, self.route = target, route
+    end
+    local x, y = Position()
+    if x and not (UnitOnTaxi and UnitOnTaxi("player")) then
+        local px, py, pz, length = self.Route.From(self.route, x, y, not IsIndoors or not IsIndoors())
+        if px then
+            self.way = { x = px, y = py, z = pz, length = length }
+            self.Ground.MovePin(self.route, px, py, pz, length)
+        end
+    end
+    if not self.canvas then
+        local canvas = CreateFrame("Frame", nil, UIParent)
+        canvas.tempus, canvas.dots = true, {}
+        canvas:SetAllPoints(WorldFrame or UIParent)
+        canvas:SetFrameStrata("BACKGROUND")
+        canvas:SetScript("OnUpdate", T:Wrap("waypoints.trail", OnFrame))
+        self.canvas = canvas
+    end
+    self.canvas:SetShown(self.way ~= nil)
+    return self.way ~= nil
 end
 
 local function Delta(target)
@@ -294,6 +389,7 @@ local function Delta(target)
     end
 end
 
+local ARRIVED = 5
 function W:Update()
     local target = self.db.target
     -- The world map sits above the compass's usual layer, so lift the compass while the map is open.
@@ -305,6 +401,7 @@ function W:Update()
     if self.mini then self.mini:Hide() end
     if self.world then self.world:Hide() end
     if not target then
+        if self.route then self:EndRoute() end
         self.arrow:SetShown(not T.db.locked)
         if not T.db.locked then
             self.arrow.tex:Show()
@@ -315,10 +412,16 @@ function W:Update()
         end
         return
     end
-    local ok, dx, dy, playerMap, px, py = pcall(Delta, target)
+    local ok, dx, dy = pcall(Delta, target)
     if not ok then dx, dy = nil, nil end
-    local trail = target.city and self.db.cityTrail ~= false and dx and playerMap == target.map
-        and px >= 0 and px <= 1 and py >= 0 and py <= 1 and dx*dx + dy*dy > 100
+    self:UpdateRoute(target)
+    local way = self.way
+    if way and way.length < ARRIVED then
+        T:Print("You are there: %s.", target.label)
+        self.db.target = nil
+        self:EndRoute()
+        return self:Update()
+    end
     local mapFrame = WorldMapFrame
     if mapFrame and mapFrame:IsShown() and mapFrame.GetCanvas and mapFrame.GetMapID then
         local map = mapFrame:GetMapID()
@@ -337,11 +440,16 @@ function W:Update()
             self.world = self.world or Pin(canvas)
             self.world:ClearAllPoints()
             self.world:SetPoint("CENTER", canvas, "TOPLEFT", x * canvas:GetWidth(), -y * canvas:GetHeight())
-            if trail and map == target.map then
-                Trail(self.world, (x-px)*canvas:GetWidth(), (py-y)*canvas:GetHeight())
-            else
-                Trail(self.world)
+            local xs, ys
+            if way and map == target.map then
+                xs, ys = {}, {}
+                for i = 1, #way.x do
+                    local u, v = W.ToMap(map, way.x[i], way.y[i])
+                    if not u then xs = nil break end
+                    xs[i], ys[i] = (u - x) * canvas:GetWidth(), (y - v) * canvas:GetHeight()
+                end
             end
+            Trail(self.world, xs, ys)
             self.world:Show()
         end
     end
@@ -351,6 +459,12 @@ function W:Update()
     self:UpdateCompass(Number(facing) and facing or nil)
     if dx then
         local angle, distance = W.Bearing(dx, dy, Number(facing) and facing or 0)
+        -- On a route the arrow leads along it, and the distance is the walk.
+        if way then
+            local ax, ay = self.Route.Along(way.x, way.y, way.z, 12)
+            angle = W.Bearing(way.y[1] - ay, ax - way.x[1], Number(facing) and facing or 0)
+            distance = way.length
+        end
         self.arrow.tex:SetRotation(angle)
         self.arrow.marker:SetShown(Number(facing) and not self:Style().compact)
         self.arrow.marker:ClearAllPoints()
@@ -368,7 +482,22 @@ function W:Update()
             local x, y = W.Project(dx, dy, radius, math.min(Minimap:GetWidth(), Minimap:GetHeight()) / 2 - 12, rotation)
             self.mini:ClearAllPoints()
             self.mini:SetPoint("CENTER", Minimap, "CENTER", x, y)
-            Trail(self.mini, trail and x or nil, y)
+            local xs, ys
+            if way then
+                xs, ys = {}, {}
+                local half = math.min(Minimap:GetWidth(), Minimap:GetHeight()) / 2 - 8
+                for i = 1, #way.x do
+                    local ex, ny = way.y[1] - way.y[i], way.x[i] - way.x[1]
+                    if rotation then
+                        local s, c = math.sin(rotation), math.cos(rotation)
+                        ex, ny = ex * c + ny * s, -ex * s + ny * c
+                    end
+                    xs[i], ys[i] = ex * half / radius - x, ny * half / radius - y
+                end
+                Trail(self.mini, xs, ys, -x, -y, half)
+            else
+                Trail(self.mini)
+            end
             self.mini:Show()
         end
     else

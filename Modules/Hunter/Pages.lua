@@ -25,7 +25,7 @@ local function BarPage(p, key, title, text)
     end))
 end
 
-T:RegisterPage("combat", { key = "hunterbars", label = "Hunter", order = 6.7, build = function(p)
+T:RegisterPage("class", { key = "hunterbars", label = "Hunter bars", order = 1.5, build = function(p)
     local db = function() return T.db.hunter end
     p:Section("Hunter bars", "One small button each for traps, tracking and aspects. Click it to open a row of the spells you know, click a spell to use it. Unlock the UI (top right) to move them. They only show spells you have learned, so each button appears when you learn its first spell.")
     BarPage(p, "traps", "Trap bar", "Immolation, Freezing, Frost, Explosive and Snake Trap. The line on a trap marks the one you set last, and each shows its cooldown.")

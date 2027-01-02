@@ -149,7 +149,7 @@ function Royal.NavItem(button)
         ["Cooldowns"]=4, ["Swing timer"]=5, ["Combat Pulse"]=6,
         ["Profiles"]=7, ["Appearance"]=8, ["Buffs & Debuffs"]=9,
         ["Unit Frames"]=10, ["Nameplates"]=11, ["Party & Raid"]=12,
-        ["Action Bars"]=13, ["Bags"]=14, ["Minimap & Info Bar"]=15,
+        ["Action Bars"]=13, ["Bags"]=14, ["Minimap"]=15,
         ["Layout presets"]=10, ["Automatic layouts"]=10,
     }
     button.royalIcons = icons

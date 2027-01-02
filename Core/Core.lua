@@ -506,26 +506,40 @@ function T:SetPluginEnabled(key, enabled)
     T.db.plugins[key] = enabled and true or false
 end
 
--- Settings pages contributed by modules, shown in sidebar sections.
+-- Settings pages contributed by modules, shown in sidebar sections: setup, the map, fighting, frames, everyday
+-- things, then companion addons. A section without pages is not shown.
 T.pageSections = {
     { key = "general", label = "General" },
     { key = "layout", label = "Layout" },
+    { key = "map", label = "Map & Minimap" },
     { key = "combat", label = "Combat" },
     { key = "class", label = "Class" },
-    { key = "convenience", label = "Convenience" },
-    { key = "buffs", label = "Buffs & Debuffs" },
     { key = "unitframes", label = "Unit Frames" },
-    { key = "nameplates", label = "Nameplates" },
     { key = "groupframes", label = "Party & Raid" },
+    { key = "nameplates", label = "Nameplates" },
+    { key = "buffs", label = "Buffs & Debuffs" },
     { key = "actionbars", label = "Action Bars" },
-    { key = "bags", label = "Bags" },
+    { key = "interface", label = "Interface" },
+    { key = "items", label = "Bags & Vendor" },
     { key = "professions", label = "Professions" },
-    { key = "minimap", label = "Minimap & Info Bar" },
-    { key = "chat", label = "Chat" },
-    { key = "skins", label = "Skins" },
+    { key = "catchy", label = "Catchy" },
     { key = "spellpower", label = "SpellPower" },
 }
+-- Move a section an addon added itself to just before another one.
+function T:PlaceSection(key, before)
+    local sections, moved = T.pageSections, nil
+    for i, section in ipairs(sections) do
+        if section.key == key then moved = table.remove(sections, i) break end
+    end
+    if not moved then return end
+    for i, section in ipairs(sections) do
+        if section.key == before then table.insert(sections, i, moved) return end
+    end
+    sections[#sections + 1] = moved
+end
 T.pages = {}
+-- def.module names the module a page belongs to when the section is not named after it: search skips the
+-- settings of a module that is switched off.
 function T:RegisterPage(section, def)
     def.section = section
     T.pages[#T.pages + 1] = def
@@ -749,6 +763,7 @@ loader:SetScript("OnEvent", function(self, event, arg)
         T:ApplyAccent()             -- before any module draws
         T:BuildNativeFormatters()
         T:StartSuitYourself()
+        T:PlaceSection("suityourself", "catchy")
         EachModule("OnEnable")
         if T.Movers then T.Movers:Refresh() end
         T:InitMinimapButton()

@@ -84,7 +84,7 @@ T:RegisterPage("nameplates", { key = "np_combat", label = "Casts & Auras", order
     p:Slider(NPDB, "ccSize", "Crowd control size", 16, 48, 1)
 end })
 
-T:RegisterPage("nameplates", { key = "np_colors", label = "Colours & Threat", order = 3, build = function(p)
+T:RegisterPage("nameplates", { key = "np_colors", label = "Colors & Threat", order = 3, build = function(p)
     Preview(p)
     p:Section("Health colours")
     p:Check(NPDB, "classColorEnemies", "Class colours for enemy players")

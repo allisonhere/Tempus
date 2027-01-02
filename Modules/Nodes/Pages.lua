@@ -3,7 +3,7 @@ local _, T = ...
 local UI = T.UI
 local W = UI.W
 
-T:RegisterPage("minimap", { key = "nodes", label = "Gathering nodes", order = 4, build = function(p)
+T:RegisterPage("map", { key = "nodes", label = "Gathering nodes", order = 5, build = function(p)
     local cfg = function() return T.db.nodes end
     p:Section("Gathering nodes", "The game does not tell addons what its minimap tracking blips are, so Tempus draws its own icons. It learns a node when you gather it (the icon is the first item looted). Needs the Gathering nodes module (General > Modules).")
     p:Check(cfg, "learn", "Remember nodes as I gather them", "Starts empty and fills up as you mine and pick herbs.")

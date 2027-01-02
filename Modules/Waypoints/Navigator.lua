@@ -180,7 +180,7 @@ end
 SLASH_TEMPUSCITY1 = "/tcity"
 SlashCmdList.TEMPUSCITY = function(text) W:CityCommand(text) end
 
-T:RegisterPage("minimap", {key = "citynavigator", label = "City Navigator", order = 4.9, build = function(p)
+T:RegisterPage("map", {key = "citynavigator", label = "City Navigator", order = 2, build = function(p)
     p:Section("City Navigator", "In a capital city, type /tcity and click where you want to go. A glowing trail on the ground ahead leads you there through the streets, and both maps show the way. /tcity bank goes straight to the bank.")
     local widgets = T.UI.W
     p:Add(widgets.Button("Choose a destination", function()

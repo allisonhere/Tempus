@@ -4,12 +4,13 @@
 
 ### Added
 - **Your character with your next upgrades.** `/tempus gear` opens your character with its gear slots around it, laid out like the game's character window. The five slots most worth upgrading are numbered. Hover a slot to see your stats now, after the swap and the difference. Click it to list everything that would improve it, cheaper items included, and hover an item to see it on your character.
-- **Missing flight connections.** At a flight master, red lines and markers show which stops you still need to learn to reach a destination you cannot fly to. Hover over the destination to see their names. Turn it off under Convenience > Flight timer.
+- **Missing flight connections.** At a flight master, red lines and markers show which stops you still need to learn to reach a destination you cannot fly to. Hover over the destination to see their names. Turn it off under Map & Minimap > Flight timer.
 - **City Navigator.** In a capital city, type `/tcity` and click where you want to go: bank, auction house, trainers and more, with a search box. A glowing trail on the ground ahead leads you there through the streets, bridges and ramps, and both maps show the way. `/tcity bank` goes straight there. The trail hides in combat and can be turned off under City Navigator.
-- **Hunter Aspects.** Hunters get an Aspects button next to Traps and Tracking. Click it for a row of the Aspects you know, in combat too. A line marks the active one when the game reports it. Adjust it under Combat > Hunter, and unlock the UI to move it.
+- **Hunter Aspects.** Hunters get an Aspects button next to Traps and Tracking. Click it for a row of the Aspects you know, in combat too. A line marks the active one when the game reports it. Adjust it under Class > Hunter bars, and unlock the UI to move it.
 
 ### Changed
 - **Gear Advisor is now Suit Yourself, an addon of its own.** Gear upgrades, auction prices, gear scores and stat tooltips moved into it, so people can use them without Tempus. With both installed your character, the list of upgrades and the settings are pages of this window under Suit Yourself, and `/suit` opens the same view in a window of its own, handy beside the auction house. Your scanned prices, settings and each character's build are copied over the first time you log in. If Suit Yourself is missing, Tempus says so and runs without those features.
+- **A tidier settings menu.** A new Map & Minimap section holds the minimap, City Navigator, waypoints, flight timer and gathering nodes. The info bar, XP and reputation bars, chat and skins are together under Interface, the vendor and shopping list are with the bags, Automation is under General, and the Hunter bars are under Class. Companion addons sit together at the bottom.
 
 ### Fixed
 - **Attack power in Stat tooltips.** Attack power the game lists among an item's stats now counts in the Attack power line.

@@ -180,7 +180,7 @@ function O:SetSearch(query)
     if not nav then return end
     if #T.SettingsSearch.Normalize(self.searchQuery) >= 2 and not InCombatLockdown() then
         for _, def in ipairs(T.pages) do
-            local module = T.modules and T.modules[def.section]
+            local module = T.modules and T.modules[def.module or def.section]
             if not def.unavailable and not def.pinned and (not module or module.enabled) and T:PluginEnabled(def.plugin) then
                 self:EnsurePage(def, true)
             end

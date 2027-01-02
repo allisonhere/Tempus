@@ -1,7 +1,7 @@
 -- Tempus UI: settings page for the shopping list.
 local _, T = ...
 
-T:RegisterPage("bags", { key = "shopping", label = "Shopping list", order = 5, build = function(p)
+T:RegisterPage("items", { key = "shopping", label = "Shopping list", order = 2, build = function(p)
     local cfg = function() return T.db.shopping end
     p:Section("Shopping list", "Items you are collecting with a target amount, in a small panel: what this character has in bags and bank, and what your alts hold. To add one, click the panel's box, Shift-click the item (or type its name), add the amount and press Enter, e.g. \"Linen Cloth 20\". Mouse wheel over an item changes the amount; right-click removes it. Also /tempus shop <item> <amount>, /tempus shop remove <item>, /tempus shop clear. Needs the Shopping list module (General > Modules).")
     p:Check(cfg, "enabled", "Show the shopping list")

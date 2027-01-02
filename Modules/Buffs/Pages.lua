@@ -7,8 +7,8 @@ local Text, StyledEditBox, FlatButton, COL_W = UI.Text, UI.StyledEditBox, UI.Fla
 
 local PAGES = {}
 
-PAGES[#PAGES + 1] = { key = "buffsgeneral", label = "Behaviour", build = function(p)
-    p:Section("Behaviour", "Tempus replaces the default buff frames with fully configurable timers. Unlock to drag each group; right-click a group's box to jump to its settings.")
+PAGES[#PAGES + 1] = { key = "buffsgeneral", label = "Behavior", build = function(p)
+    p:Section("Behavior", "Tempus replaces the default buff frames with fully configurable timers. Unlock to drag each group; right-click a group's box to jump to its settings.")
     p:Check(DB, "locked", "Lock frames", "When unlocked, every group shows a draggable box with preview auras.")
     p:Add(W.Check("Preview with test auras", function() return D.testMode end, function(v) D:SetTestMode(v) end,
         "Fills every group with sample buffs, debuffs, and enchants so you can style them."))
@@ -232,6 +232,7 @@ PAGES[#PAGES + 1] = { key = "profiles", label = "Profiles", suite = true, build 
 end }
 
 -- Profiles apply to the whole suite; the rest belong to the buffs section.
-for _, def in ipairs(PAGES) do
+for i, def in ipairs(PAGES) do
+    def.order = 10 + i
     T:RegisterPage(def.suite and "general" or "buffs", def)
 end

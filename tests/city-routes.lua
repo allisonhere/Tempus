@@ -66,6 +66,20 @@ while true do
     assert(steps < 2000)
 end
 
+-- Direct: the shortest walk measured on the ground itself (yards), which a route may exceed by a few percent. These
+-- went far around when a doorway between two pieces of ground was lost.
+for _, q in ipairs({
+    { 1455, "Innkeeper Firebrew", "Thistleheart", 420 }, { 1455, "Bink", "Eldrun Stormbreaker", 181 },
+    { 1453, "Innkeeper Allison", "Arnold Leland", 167 }, { 1453, "Betty Quin", "Sylista", 285 },
+    { 1454, "Doras", "Gest", 305 }, { 1457, "Idriana", "Ilyenia Moonfire", 207 }, { 1458, "Basil Frye", "Archibald", 37 },
+}) do
+    local from = W.cityMaps[q[1]].goals[q[2]]
+    local way = R.To(q[1], q[3])
+    way.at = R.Find(way.map, from[1], from[2], from[3])
+    local _, _, _, length = R.From(way, from[1], from[2])
+    assert(length < q[4] * 1.06, ("%s to %s is %d yards, not %d"):format(q[2], q[3], length, q[4]))
+end
+
 -- Places without ground, and people without a map, have no route.
 assert(R.To(1453, "Nobody") == nil and R.To(1, "Nobody") == nil)
 route.at = nil

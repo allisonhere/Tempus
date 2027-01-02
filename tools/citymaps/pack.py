@@ -1,13 +1,14 @@
 """Packs the walkable polygons into Lua, keeping the ground around the routes between destinations.
 
-Each number is two or three printable characters, base 90 from "#", skipping the backslash. A corner is x, y, z in
-quarter yards from the city's origin; a polygon is its corner count, then its corners. Neighbors share two corners.
+Each number is two or three printable characters, base 90 from "#", skipping the backslash. A corner is x, y, z on
+the grid walkable.cpp works on, so nothing is rounded: rounding bends thin polygons inside out; a polygon is its corner count, then its corners. Neighbors share two corners.
 """
 import collections, heapq, json, math, sys
 
 cache, out = sys.argv[1:]
 CHARS = [chr(c) for c in range(35, 127) if chr(c) != "\\"][:90]
-KEEP = 60  # yards around every route
+GRID = 0.4, 0.4, 0.2  # cs, cs and ch in walkable.cpp
+KEEP = 120  # yards around every route
 
 
 def num(n, width):
@@ -34,9 +35,18 @@ def away(V, p, g):
 
 
 def height(V, p, g):
-    """Height of a polygon at a point: its corners, the nearer the heavier."""
-    w = [1 / (0.01 + (V[v][0] - g[0]) ** 2 + (V[v][1] - g[1]) ** 2) for v in p]
-    return sum(V[v][2] * k for v, k in zip(p, w)) / sum(w)
+    """Height of a polygon at a point on or near it, as R.Floor does it in the addon."""
+    best = (1e9, V[p[0]][2])
+    ax, ay, az = V[p[0]]
+    for b, c in zip(p[1:], p[2:]):
+        bx, by, dx, dy = V[b][0] - ax, V[b][1] - ay, V[c][0] - ax, V[c][1] - ay
+        det = bx * dy - by * dx
+        if abs(det) > 1e-9:
+            u, v = ((g[0] - ax) * dy - (g[1] - ay) * dx) / det, (bx * (g[1] - ay) - by * (g[0] - ax)) / det
+            off = max(0, -u, -v, u + v - 1)
+            if off < 1:
+                best = min(best, (off, az + u * (V[b][2] - az) + v * (V[c][2] - az)))
+    return best[1]
 
 
 def main():
@@ -103,11 +113,12 @@ def main():
         assert all(o in seen for o in owner), ui
         corners = sorted({v for i in seen for v in P[i][0]})
         index = {v: n for n, v in enumerate(corners)}
-        lo = [math.floor(min(V[v][k] for v in corners)) for k in range(3)]
-        vs = "".join(num(round((V[v][k] - lo[k]) * 4), 2) for v in corners for k in range(3))
-        ps = "".join(CHARS[len(P[i][0])] + "".join(num(index[v], 3) for v in P[i][0]) for i in sorted(seen))
+        lo = [min(V[v][k] for v in corners) for k in range(3)]
+        vs = "".join(num(round((V[v][k] - lo[k]) / GRID[k]), 2) for v in corners for k in range(3))
+        # Recast lists corners clockwise (x north, y west); the addon wants them counterclockwise.
+        ps = "".join(CHARS[len(P[i][0])] + "".join(num(index[v], 3) for v in P[i][0][::-1]) for i in sorted(seen))
         floor = ", ".join(f'["{n}"] = {{ {x:.1f}, {y:.1f}, {z:.1f} }}' for n, x, y, z in sorted(set(floors)))
-        lines.append(f"    [{ui}] = {{ x = {lo[0]}, y = {lo[1]}, z = {lo[2]},\n        corners = [==[{vs}]==],\n        ground = [==[{ps}]==],\n        goals = {{ {floor} }} }},")
+        lines.append(f"    [{ui}] = {{ x = {lo[0]:.2f}, y = {lo[1]:.2f}, z = {lo[2]:.2f},\n        corners = [==[{vs}]==],\n        ground = [==[{ps}]==],\n        goals = {{ {floor} }} }},")
         print(f"{ui}: {len(seen)} of {len(P)} polygons, {len(corners)} corners, {(len(vs) + len(ps)) // 1024} KB")
     open(out, "w").write("\n".join(lines + ["}", ""]))
 

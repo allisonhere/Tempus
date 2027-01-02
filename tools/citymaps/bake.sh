@@ -1,5 +1,6 @@
 #!/bin/sh
 # Rebuilds Modules/Waypoints/CityMaps.lua from the installed game. Needed after a patch that changes a capital.
+# KEEP_GEOMETRY=1 reuses the geometry from the last run.
 # Usage: WOW="<World of Warcraft folder>" tools/citymaps/bake.sh CACHE_DIR
 # CACHE_DIR must hold checkouts of CascLib (casclib, built in casclib/build) and Recast (recast, v1.6.0),
 # and the CMaNGOS classic-db dump as db.sql.gz.
@@ -8,7 +9,7 @@ C=$1; D=$(dirname "$0"); export CASCLIB="$C/casclib/build/libcasc.so"
 g++ -O2 -std=c++17 -I"$C/recast/Recast/Include" "$D/walkable.cpp" "$C"/recast/Recast/Source/*.cpp -o "$C/walkable"
 lua5.1 "$D/targets.lua" > "$C/targets.txt"
 python3 "$D/floors.py" "$C"
-python3 "$D/extract.py" "$C"
+[ -n "$KEEP_GEOMETRY" ] || python3 "$D/extract.py" "$C"
 while read -r id box; do
     grep "^$id " "$C/targets.txt" | cut -d' ' -f2- > "$C/$id.targets"
     echo "== $id"; "$C/walkable" "$C/$id.tris" "$C/$id.water" "$C/$id.json" $box "$C/$id.targets"

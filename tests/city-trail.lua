@@ -141,7 +141,7 @@ assert(win.lines[2].name.text == "Einris Brightspear" and win.lines[2].shown and
 win.lines[1].scripts.OnClick(win.lines[1])
 assert(not W.db.target, "a heading is not a destination")
 win.lines[2].scripts.OnClick(win.lines[2])
-assert(not win.shown and W.db.target.label == "Hunter" and W.way and W.way.length > 800)
+assert(not win.shown and W.db.target.label == "Hunter" and W.way and W.way.length > 600)
 assert(pin and tracked and G.pin, "a pin on the route tells where the camera looks")
 assert(W.db.target.label == "Hunter", "our own pin is not a new destination")
 

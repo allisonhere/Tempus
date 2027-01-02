@@ -8,6 +8,7 @@ local floor, sqrt, huge = math.floor, math.sqrt, math.huge
 
 local CELL = 16      -- yards per bucket of the lookup grid
 local MARGIN = 0.8   -- how far a route stays off corners
+local SPACING = 4    -- yards between places along an opening that routes are planned over
 local LEAVE = 12     -- farthest the walkable ground may be from you before there is no route
 
 local function Decode(city)
@@ -21,9 +22,9 @@ local function Decode(city)
     for at = 1, #s, 6 do
         local a, b, c, d, e, f = byte(s, at, at + 5)
         count = count + 1
-        m.vx[count] = city.x + (value[a] * 90 + value[b]) / 4
-        m.vy[count] = city.y + (value[c] * 90 + value[d]) / 4
-        m.vz[count] = city.z + (value[e] * 90 + value[f]) / 4
+        m.vx[count] = city.x + (value[a] * 90 + value[b]) * 0.4
+        m.vy[count] = city.y + (value[c] * 90 + value[d]) * 0.4
+        m.vz[count] = city.z + (value[e] * 90 + value[f]) * 0.2
     end
     s = city.ground
     local at, edges = 1, {}
@@ -35,15 +36,8 @@ local function Decode(city)
             p[k] = (value[a] * 90 + value[b]) * 90 + value[c] + 1
         end
         at = at + 1 + size * 3
-        -- Corners run counterclockwise, so the left end of an exit is always its second corner.
-        local area = 0
-        for k = 1, size do
-            local a, b = p[k], p[k % size + 1]
-            area = area + m.vx[a] * m.vy[b] - m.vx[b] * m.vy[a]
-        end
-        if area < 0 then
-            for k = 1, floor(size / 2) do p[k], p[size + 1 - k] = p[size + 1 - k], p[k] end
-        end
+        -- Corners run counterclockwise, as packed: the left end of an exit is its second corner. Not judged by
+        -- the shape here: a turned one would not connect to its neighbors.
         m.polys[i], m.links[i] = p, {}
         local x0, y0, x1, y1 = huge, huge, -huge, -huge
         for k = 1, size do
@@ -70,7 +64,47 @@ local function Decode(city)
             end
         end
     end
+    R.Portals(m)
     return m
+end
+
+-- The openings between polygons, kept MARGIN off walls only: a corner in the middle of a floor is no obstacle. Places
+-- along each opening are the stations routes are planned over.
+function R.Portals(m)
+    local vx, vy, vz = m.vx, m.vy, m.vz
+    local wall = {}
+    for i, p in ipairs(m.polys) do
+        local open = {}
+        for _, k in pairs(m.links[i]) do open[k] = true end
+        for k = 1, #p do
+            if not open[k] then wall[p[k]], wall[p[k % #p + 1]] = true, true end
+        end
+    end
+    m.portals, m.nx, m.ny, m.portal, m.nodes = {}, {}, {}, {}, {}
+    for i = 1, #m.polys do m.nodes[i] = {} end
+    for i, p in ipairs(m.polys) do
+        for j, k in pairs(m.links[i]) do
+            if i < j then
+                local a, b = p[k], p[k % #p + 1]
+                local dx, dy, dz = vx[b] - vx[a], vy[b] - vy[a], vz[b] - vz[a]
+                local wide = sqrt(dx * dx + dy * dy)
+                local ta = wall[a] and math.min(0.5, MARGIN / wide) or 0
+                local tb = wall[b] and math.min(0.5, MARGIN / wide) or 0
+                -- Seen from i on the way to j: right end, then left end.
+                local o = { i = i, j = j, rx = vx[a] + dx * ta, ry = vy[a] + dy * ta, rz = vz[a] + dz * ta,
+                    lx = vx[b] - dx * tb, ly = vy[b] - dy * tb, lz = vz[b] - dz * tb }
+                m.portals[#m.portals + 1] = o
+                local room = wide * (1 - ta - tb)
+                local parts = room < 1 and 0 or math.ceil(room / SPACING)
+                for q = 0, parts do
+                    local t = parts == 0 and 0.5 or q / parts
+                    local n = #m.nx + 1
+                    m.nx[n], m.ny[n], m.portal[n] = o.rx + (o.lx - o.rx) * t, o.ry + (o.ly - o.ry) * t, o
+                    m.nodes[i][#m.nodes[i] + 1], m.nodes[j][#m.nodes[j] + 1] = n, n
+                end
+            end
+        end
+    end
 end
 
 -- Yards from a point to a polygon seen from above (0 inside), and the closest place on it.
@@ -122,7 +156,7 @@ local function Find(m, x, y, z, high)
                 local d = Away(m, i, x, y)
                 if d <= LEAVE then
                     local h = Height(m, i, x, y)
-                    local s = d * 20 + (z and math.abs(h - z) * 10 or high and -h / 10 or h / 10)
+                    local s = d * 40 + (z and math.abs(h - z) * 10 or high and -h / 10 or h / 10)
                     if not score or s < score then best, score = i, s end
                 end
             end
@@ -151,117 +185,204 @@ local function Follow(m, from, x, y)
     return near
 end
 
--- From every polygon, which one to step into next to reach `goal`, by shortest walk.
-local function Flood(m, goal, gx, gy)
-    local cost, nextTo, ex, ey = { [goal] = 0 }, {}, { [goal] = gx }, { [goal] = gy }
-    local heap, keys, size = { goal }, { 0 }, 1
-    local vx, vy, vz = m.vx, m.vy, m.vz
-    while size > 0 do
-        local i, d = heap[1], keys[1]
-        local last, lastKey = heap[size], keys[size]
-        heap[size], keys[size] = nil, nil
-        size = size - 1
-        if size > 0 then
-            local at = 1
-            while true do
-                local c = at * 2
-                if c > size then break end
-                if c < size and keys[c + 1] < keys[c] then c = c + 1 end
-                if keys[c] >= lastKey then break end
-                heap[at], keys[at] = heap[c], keys[c]
-                at = c
-            end
-            heap[at], keys[at] = last, lastKey
+-- For every station, how far the goal is, which station comes next, and the polygon crossed to get there.
+local function Flood(m, goalAt, gx, gy)
+    local nx, ny, nodes, portal = m.nx, m.ny, m.nodes, m.portal
+    local cost, nextTo, via, done = {}, {}, {}, {}
+    local heap, keys, size = {}, {}, 0
+    local function Push(n, c)
+        size = size + 1
+        local at = size
+        while at > 1 do
+            local up = floor(at / 2)
+            if keys[up] <= c then break end
+            heap[at], keys[at] = heap[up], keys[up]
+            at = up
         end
-        if d <= cost[i] then
-            local p = m.polys[i]
-            for j, k in pairs(m.links[i]) do
-                local a, b = p[k], p[k % #p + 1]
-                local x, y = (vx[a] + vx[b]) / 2, (vy[a] + vy[b]) / 2
-                local dx, dy = x - ex[i], y - ey[i]
-                -- Doorways count a little extra, so equal routes prefer open streets.
-                local wx, wy = vx[a] - vx[b], vy[a] - vy[b]
-                local c = d + sqrt(dx * dx + dy * dy) + (wx * wx + wy * wy < 4 and 0.5 or 0)
-                if c < (cost[j] or huge) then
-                    cost[j], nextTo[j], ex[j], ey[j] = c, i, x, y
-                    size = size + 1
-                    local at = size
-                    while at > 1 do
-                        local up = floor(at / 2)
-                        if keys[up] <= c then break end
-                        heap[at], keys[at] = heap[up], keys[up]
-                        at = up
+        heap[at], keys[at] = n, c
+    end
+    for _, n in ipairs(nodes[goalAt]) do
+        local dx, dy = nx[n] - gx, ny[n] - gy
+        cost[n], via[n] = sqrt(dx * dx + dy * dy), goalAt
+        Push(n, cost[n])
+    end
+    while size > 0 do
+        local n, d = heap[1], keys[1]
+        local last, lastKey = heap[size], keys[size]
+        size = size - 1
+        local at = 1
+        while true do
+            local c = at * 2
+            if c > size then break end
+            if c < size and keys[c + 1] < keys[c] then c = c + 1 end
+            if keys[c] >= lastKey then break end
+            heap[at], keys[at] = heap[c], keys[c]
+            at = c
+        end
+        heap[at], keys[at] = last, lastKey
+        if not done[n] then
+            done[n] = true
+            -- Only on through the other side: going on in the polygon it came from is never shorter.
+            local o = portal[n]
+            local i = o.i == via[n] and o.j or o.i
+            local x, y, list = nx[n], ny[n], nodes[i]
+            for q = 1, #list do
+                local k = list[q]
+                if not done[k] then
+                    local dx, dy = nx[k] - x, ny[k] - y
+                    local c = d + sqrt(dx * dx + dy * dy)
+                    if c < (cost[k] or huge) then
+                        cost[k], nextTo[k], via[k] = c, n, i
+                        Push(k, c)
                     end
-                    heap[at], keys[at] = j, c
                 end
             end
         end
     end
-    return nextTo
+    return cost, nextTo, via
 end
 
 local function Side(ax, ay, bx, by, cx, cy) return (bx - ax) * (cy - ay) - (cx - ax) * (by - ay) end
 
--- The shortest line from x,y through the exits toward the goal, pulled tight around corners. Returns arrays of x, y
--- and height with a point at every exit, so the line follows ramps and stairs.
-local function Walk(m, start, nextTo, x, y, goal)
-    local lx, ly, rx, ry, za, zb, n = {}, {}, {}, {}, {}, {}, 0
-    local i = start
-    while nextTo[i] do
-        local j = nextTo[i]
-        local p, k = m.polys[i], m.links[i][j]
-        local a, b = p[k], p[k % #p + 1]
-        local ax, ay, bx, by = m.vx[a], m.vy[a], m.vx[b], m.vy[b]
-        local wide = sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
-        local t = wide > 0 and math.min(0.5, MARGIN / wide) or 0.5
-        local dx, dy, dz = (bx - ax) * t, (by - ay) * t, (m.vz[b] - m.vz[a]) * t
-        n = n + 1
-        rx[n], ry[n], za[n] = ax + dx, ay + dy, m.vz[a] + dz
-        lx[n], ly[n], zb[n] = bx - dx, by - dy, m.vz[b] - dz
-        i = j
+-- The corners of the shortest line from x, y through a row of openings to gx, gy. Each has the number of the opening
+-- it lies on.
+local function Pull(row, x, y, gx, gy)
+    local n = #row
+    local cx, cy, ce = { x }, { y }, { 0 }
+    local ax, ay, e, l, r = x, y, 1, 1, 1
+    local function Ends(at)
+        local o = row[at]
+        if not o then return gx, gy, gx, gy end
+        return o[1], o[2], o[3], o[4]
     end
-    n = n + 1
-    lx[n], ly[n], rx[n], ry[n], za[n], zb[n] = goal[1], goal[2], goal[1], goal[2], goal[3], goal[3]
-
-    local px, py, pz = { x }, { y }, { Height(m, start, x, y) }
-    local function Corner(cx, cy, from, to)
-        local sx, sy = px[#px], py[#py]
-        for e = from, to do
-            -- Where the line crosses this exit.
-            local ux, uy, wx, wy = cx - sx, cy - sy, lx[e] - rx[e], ly[e] - ry[e]
-            local det = ux * wy - uy * wx
-            local t = 0.5
-            if math.abs(det) > 1e-9 then t = ((sy - ry[e]) * ux - (sx - rx[e]) * uy) / -det end
-            t = math.max(0, math.min(1, t))
-            px[#px + 1], py[#py + 1], pz[#pz + 1] = rx[e] + t * wx, ry[e] + t * wy, za[e] + t * (zb[e] - za[e])
-        end
-    end
-    local ax, ay, from = x, y, 1
-    local l, r, e = 1, 1, 1
-    local clx, cly, crx, cry = lx[1], ly[1], rx[1], ry[1]
-    while e <= n do
-        local nlx, nly, nrx, nry = lx[e], ly[e], rx[e], ry[e]
+    local clx, cly, crx, cry = Ends(1)
+    while e <= n + 1 do
+        local nlx, nly, nrx, nry = Ends(e)
         local corner
         if Side(ax, ay, crx, cry, nrx, nry) >= 0 then
             if (ax == crx and ay == cry) or Side(ax, ay, clx, cly, nrx, nry) < 0 then crx, cry, r = nrx, nry, e
-            else corner = l end
+            else corner, ax, ay = l, clx, cly end
         end
         if not corner and Side(ax, ay, clx, cly, nlx, nly) <= 0 then
             if (ax == clx and ay == cly) or Side(ax, ay, crx, cry, nlx, nly) > 0 then clx, cly, l = nlx, nly, e
-            else corner = -r end
+            else corner, ax, ay = r, crx, cry end
         end
         if corner then
-            local at = math.abs(corner)
-            if corner > 0 then ax, ay = lx[at], ly[at] else ax, ay = rx[at], ry[at] end
-            Corner(ax, ay, from, at)
-            from, e, l, r = at + 1, at + 1, at + 1, at + 1
-            clx, cly, crx, cry = lx[e], ly[e], rx[e], ry[e]
-            if not clx then break end
+            if corner > n then break end
+            cx[#cx + 1], cy[#cy + 1], ce[#ce + 1] = ax, ay, corner
+            e, l, r = corner + 1, corner + 1, corner + 1
+            clx, cly, crx, cry = Ends(e)
         else
             e = e + 1
         end
     end
-    if from <= n then Corner(goal[1], goal[2], from, n) end
+    cx[#cx + 1], cy[#cy + 1], ce[#ce + 1] = gx, gy, n + 1
+    return cx, cy, ce
+end
+
+-- Walks a straight line from polygon `i`. Adds the places where it crosses from one polygon to the next to px, py, pz
+-- and returns the polygon it ends in, or nil when a wall is in the way.
+local function Straight(m, i, x, y, tx, ty, px, py, pz)
+    local vx, vy, vz = m.vx, m.vy, m.vz
+    local from, first = nil, #px
+    for _ = 1, 400 do
+        local p = m.polys[i]
+        -- The side the line leaves by: the one it crosses outward soonest.
+        local best, out = 1, nil
+        for k = 1, #p do
+            local a, b = p[k], p[k % #p + 1]
+            local ex, ey = vx[b] - vx[a], vy[b] - vy[a]
+            local s1 = ex * (y - vy[a]) - ey * (x - vx[a])
+            local s2 = ex * (ty - vy[a]) - ey * (tx - vx[a])
+            if s2 < -1e-6 and s2 < s1 then
+                local t = math.max(0, s1 / (s1 - s2))
+                if t < best then best, out = t, k end
+            end
+        end
+        if not out then return i end
+        local on
+        for j, k in pairs(m.links[i]) do if k == out then on = j break end end
+        local a, b = p[out], p[out % #p + 1]
+        local cx, cy = x + (tx - x) * best, y + (ty - y) * best
+        local ex, ey = vx[b] - vx[a], vy[b] - vy[a]
+        local long = ex * ex + ey * ey
+        local t = ((cx - vx[a]) * ex + (cy - vy[a]) * ey) / long
+        -- Past the end of the side by more than rounding: the line has slipped off this floor.
+        local slip = math.max(-t, t - 1, 0) * sqrt(long)
+        if not on or on == from or slip > 0.3 then
+            for k = #px, first + 1, -1 do px[k], py[k], pz[k] = nil, nil, nil end
+            return
+        end
+        t = math.max(0, math.min(1, t))
+        px[#px + 1], py[#py + 1], pz[#pz + 1] = cx, cy, vz[a] + (vz[b] - vz[a]) * t
+        from, i = i, on
+    end
+end
+
+-- The shortest way from x, y in polygon `start`: arrays of x, y and height, with a point wherever the ground changes,
+-- so the line follows ramps and stairs.
+local function Walk(route, start, x, y)
+    local m, goal = route.map, route.goal
+    local nx, ny, cost, via, nextTo = m.nx, m.ny, route.cost, route.via, route.nextTo
+    local row, polys = {}, { start }
+    if start ~= route.goalAt then
+        local n, best
+        for _, k in ipairs(m.nodes[start]) do
+            if cost[k] and via[k] ~= start then
+                local c = cost[k] + sqrt((nx[k] - x) ^ 2 + (ny[k] - y) ^ 2)
+                if not best or c < best then n, best = k, c end
+            end
+        end
+        if not n then return end
+        while n do
+            local o = m.portal[n]
+            if o.j == via[n] then row[#row + 1] = { o.lx, o.ly, o.rx, o.ry, o.lz, o.rz }
+            else row[#row + 1] = { o.rx, o.ry, o.lx, o.ly, o.rz, o.lz } end
+            polys[#polys + 1] = via[n]
+            n = nextTo[n]
+        end
+    end
+    local cx, cy, ce = Pull(row, x, y, goal[1], goal[2])
+    -- Height at each corner, to tell floors above each other apart.
+    local cz = { Height(m, start, x, y) }
+    for k = 2, #cx do
+        local o = row[ce[k]]
+        if not o then cz[k] = goal[3]
+        elseif cx[k] == o[1] and cy[k] == o[2] then cz[k] = o[5]
+        else cz[k] = o[6] end
+    end
+    local px, py, pz = { x }, { y }, { cz[1] }
+    local at, poly = 1, start
+    while at < #cx do
+        -- Cut straight to the farthest corner in sight; a row of openings can lead around nothing.
+        local to, ended
+        local had = #px
+        for k = math.min(#cx, at + 6), at + 1, -1 do
+            ended = Straight(m, poly, cx[at], cy[at], cx[k], cy[k], px, py, pz)
+            if ended and math.abs(Height(m, ended, cx[k], cy[k]) - cz[k]) < 1.5 then to = k break end
+            for q = #px, had + 1, -1 do px[q], py[q], pz[q] = nil, nil, nil end
+        end
+        if to then
+            poly = ended
+        else
+            -- Along the openings themselves, as planned.
+            to = at + 1
+            local ux, uy = cx[to] - cx[at], cy[to] - cy[at]
+            for e = ce[at] + 1, math.min(ce[to], #row) do
+                local o = row[e]
+                local wx, wy = o[1] - o[3], o[2] - o[4]
+                local det, t = ux * wy - uy * wx, 0.5
+                if math.abs(det) > 1e-9 then t = ((cy[at] - o[4]) * ux - (cx[at] - o[3]) * uy) / det end
+                t = math.max(0, math.min(1, t))
+                px[#px + 1], py[#py + 1], pz[#pz + 1] = o[3] + t * wx, o[4] + t * wy, o[6] + t * (o[5] - o[6])
+            end
+            poly = polys[math.min(ce[to], #row) + 1]
+        end
+        if px[#px] ~= cx[to] or py[#py] ~= cy[to] then
+            px[#px + 1], py[#py + 1], pz[#pz + 1] = cx[to], cy[to], cz[to]
+        end
+        at = to
+    end
     return px, py, pz
 end
 
@@ -274,7 +395,8 @@ function R.To(id, who)
     local m = R.map
     local at = Find(m, goal[1], goal[2], goal[3])
     if not at then return end
-    return { id = id, map = m, goal = goal, nextTo = Flood(m, at, goal[1], goal[2]), goalAt = at }
+    local cost, nextTo, via = Flood(m, at, goal[1], goal[2])
+    return { id = id, map = m, goal = goal, goalAt = at, cost = cost, nextTo = nextTo, via = via }
 end
 
 -- The way from x, y to the end of the route: arrays of x, y and height, and its length in yards. Nil when you are
@@ -285,8 +407,9 @@ function R.From(route, x, y, high)
     local from = route.at or R.lastMap == m and R.lastAt
     local at = from and Follow(m, from, x, y) or Find(m, x, y, nil, high)
     route.at, R.lastMap, R.lastAt = at, m, at
-    if not at or (at ~= route.goalAt and not route.nextTo[at]) then return end
-    local px, py, pz = Walk(m, at, route.nextTo, x, y, route.goal)
+    if not at then return end
+    local px, py, pz = Walk(route, at, x, y)
+    if not px then return end
     local length = 0
     for i = 2, #px do length = length + sqrt((px[i] - px[i - 1]) ^ 2 + (py[i] - py[i - 1]) ^ 2) end
     return px, py, pz, length

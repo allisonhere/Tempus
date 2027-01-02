@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
+#include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -125,10 +128,40 @@ int main(int argc, char** argv) {
     for (int i = 0; i < chf->spanCount; ++i) if (piece[i] != best) chf->areas[i] = RC_NULL_AREA;
     Need(rcBuildDistanceField(&ctx, *chf), "distance");
     Need(rcBuildRegions(&ctx, *chf, 0, 40, 400), "regions");
-    rcContourSet* cset = rcAllocContourSet();
-    Need(rcBuildContours(&ctx, *chf, 1.0f, 40, *cset), "contours");
-    rcPolyMesh* m = rcAllocPolyMesh();
-    Need(rcBuildPolyMesh(&ctx, *cset, 6, *m), "polygons");
+    // Recast drops a few connections between regions, each a doorway nobody could be led through. Join such a pair
+    // into one region and build again until every border on the ground is also one between polygons.
+    rcPolyMesh* m = nullptr;
+    size_t lost = 0;
+    for (int round = 0; round < 12; ++round) {
+        rcContourSet* cset = rcAllocContourSet();
+        Need(rcBuildContours(&ctx, *chf, 1.0f, 40, *cset), "contours");
+        m = rcAllocPolyMesh();
+        Need(rcBuildPolyMesh(&ctx, *cset, 6, *m), "polygons");
+        rcFreeContourSet(cset);
+        std::map<std::pair<int, int>, int> ground;
+        std::set<std::pair<int, int>> mesh;
+        for (int i = 0; i < chf->spanCount; ++i) for (int d = 0; chf->areas[i] && d < 4; ++d) {
+            int con = rcGetCon(chf->spans[i], d);
+            if (con == RC_NOT_CONNECTED) continue;
+            int j = chf->cells[cellOf[i] + rcGetDirOffsetX(d) + rcGetDirOffsetY(d) * w].index + con;
+            int p = chf->spans[i].reg, q = chf->spans[j].reg;
+            if (chf->areas[j] && p && q && p < q) ++ground[{p, q}];
+        }
+        for (int i = 0; i < m->npolys; ++i) for (int k = 0; k < m->nvp; ++k) {
+            unsigned short o = m->polys[i * m->nvp * 2 + m->nvp + k];
+            if (m->polys[i * m->nvp * 2 + k] != RC_MESH_NULL_IDX && o < m->npolys) mesh.insert(std::minmax((int)m->regs[i], (int)m->regs[o]));
+        }
+        std::map<int, int> into;
+        lost = 0;
+        for (auto& g : ground) if (g.second >= 2 && !mesh.count(g.first)) {
+            ++lost;
+            if (!into.count(g.first.first) && !into.count(g.first.second)) into[g.first.second] = g.first.first;
+        }
+        printf("  round %d: %d connections lost\n", round + 1, (int)lost);
+        if (!lost || round == 11) break;
+        for (int i = 0; i < chf->spanCount; ++i) { auto it = into.find(chf->spans[i].reg); if (it != into.end()) chf->spans[i].reg = it->second; }
+        rcFreePolyMesh(m);
+    }
 
     FILE* f = fopen(argv[3], "w");
     fprintf(f, "{\"v\":[");

@@ -307,22 +307,6 @@ function G.Draw(canvas, px, py, pz, length, x, y)
     return used
 end
 
--- Test build only: what the trail saw, a few times a second, kept in the saved settings to read after a reload.
-function G.Record(what, x, y)
-    if not TempusDB then return end
-    local log = TempusDB.trailLog
-    if not log or what == "start" then log = {} TempusDB.trailLog = log end
-    if #log > 600 then return end
-    local function r(v) return Number(v) and math.floor(v * 100 + 0.5) / 100 or tostring(v) end
-    local N, pin, seen, way, c = C_Navigation or {}, G.pin, G.seen or {}, W.way, W.canvas
-    log[#log + 1] = table.concat({ r(GetTime()), what, "me", r(x), r(y), way and r(way.z[1]) or "-", "face", r(GetPlayerFacing and GetPlayerFacing()),
-        "zoom", r(GetCameraZoom and GetCameraZoom()), "pin", pin and r(pin.x) or "-", pin and r(pin.y) or "-", pin and pin.theirs and "theirs" or "ours",
-        "dist", r(Call(N.GetDistance)), "state", r(Call(N.GetTargetState)), "valid", r(Call(N.HasValidScreenPosition)),
-        "clamped", r(Call(N.WasClampedToScreen)), "mark", r(seen.sx), r(seen.sy), "aimed", tostring(seen.aimed),
-        "cam", r(cam.yaw), r(cam.pitch), r(cam.focal), "way", way and r(way.length) or "-", "dots", c and c.used or "-",
-        "shown", tostring(c and c:IsShown()), "in", tostring(IsIndoors and IsIndoors()), "fov", r(GetCVar and tonumber(GetCVar("cameraFov"))) }, " ")
-end
-
 function G.Hide(canvas)
     for i = 1, canvas.used or 0 do canvas.dots[i]:Hide() end
     canvas.used = 0

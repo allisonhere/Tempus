@@ -157,7 +157,6 @@ function W:FromMapPin()
         if u and math.abs(u - x) < 0.001 and math.abs(v - y) < 0.001 then return end
     end
     if self.route then
-        self.Ground.Record("otherpin " .. tostring(sig))
         -- On the way to a place in a city, only a pin placed by hand on the open map is a new destination. Guide
         -- addons put their own pin back now and then, with the map open too: one seen before is theirs.
         local open = WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
@@ -363,7 +362,6 @@ local function OnFrame(canvas)
     if not ok then
         W.Ground.Hide(canvas)
         W.way = nil
-        W.Ground.Record("error " .. tostring(err))
         if not W.trailFailed then W.trailFailed = true T:Print("The trail cannot be drawn: %s", tostring(err)) end
     end
 end
@@ -382,7 +380,6 @@ function W:UpdateRoute(target)
         route.target, self.route, self.theirPins = target, route, {}
         if self.lastPin then self.theirPins[self.lastPin] = true end
         self.Ground.Begin()
-        self.Ground.Record("start")
     end
     local x, y = Position()
     if x and not (UnitOnTaxi and UnitOnTaxi("player")) then
@@ -401,8 +398,6 @@ function W:UpdateRoute(target)
         self.canvas = canvas
     end
     self.canvas:SetShown(self.way ~= nil)
-    self.ticks = (self.ticks or 0) + 1
-    if self.ticks % 3 == 0 then self.Ground.Record("tick", x, y) end
     return self.way ~= nil
 end
 

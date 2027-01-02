@@ -1,5 +1,5 @@
 local _, T = ...
-T:RegisterPage("minimap", { key = "waypoints", label = "Waypoints", order = 5, build = function(p)
+T:RegisterPage("map", { key = "waypoints", label = "Waypoints", order = 3, build = function(p)
     p:Section("Waypoints", "Type /way 52.3 41.8 Bank to mark coordinates in your current zone. /way #mapID 52.3 41.8 Bank uses a specific map ID. /way clear removes the destination. /tway always works if another addon uses /way. Needs the Waypoints module (General > Modules).")
     local cfg = function() return T.db.waypoints end
     local styles = {}

@@ -2,7 +2,7 @@
 local _, T = ...
 local UI, W = T.UI, T.UI.W
 
-T:RegisterPage("bags", { key = "bags", label = "Bags", order = 1, build = function(p)
+T:RegisterPage("items", { key = "bags", label = "Bags", order = 1, module = "bags", build = function(p)
     local cfg = function() return T.db.bags end
     p:Section("Bags", "Combines carried bags and personal bank storage. Search matches every typed word against item names, types and item IDs.")
     p:Dropdown(cfg, "mode", "Default view", { { "GRID", "Grid" }, { "CATEGORIES", "Automatic categories" } })

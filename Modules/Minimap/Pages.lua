@@ -3,7 +3,7 @@ local _, T = ...
 local UI = T.UI
 local W, Changed = UI.W, UI.Changed
 
-T:RegisterPage("minimap", { key = "minimap", label = "Minimap", order = 1, build = function(p)
+T:RegisterPage("map", { key = "minimap", label = "Minimap", order = 1, module = "minimap", build = function(p)
     local cfg = function() return T.db.minimap end
     p:Section("Minimap", "A square minimap in a Tempus panel. Mouse wheel zooms, right-click opens tracking, middle-click opens the calendar. Addon buttons can stay around the square edge, fade until mouseover, or gather in a tray behind one small button.")
     p:Slider(cfg, "size", "Size", 120, 320, 2)
@@ -25,7 +25,7 @@ T:RegisterPage("minimap", { key = "minimap", label = "Minimap", order = 1, build
     end))
 end })
 
-T:RegisterPage("minimap", { key = "databar", label = "Info Bar", order = 2, build = function(p)
+T:RegisterPage("interface", { key = "databar", label = "Info Bar", order = 1, module = "databar", build = function(p)
     local cfg = function() return T.db.databar end
     local slots = function() return T.db.databar.slots end
     p:Section("Info bar", "Live data texts. Hover one for details; click for a shortcut (bags, character sheet, calendar...).")

@@ -142,6 +142,7 @@ T:NewModule("flighttimer", {
             corner = function() return FT.db.point[1] end,
             enabled = function() return FT.db.enabled end,
         })
+        if FT.EnableConnections then FT:EnableConnections() end
         if hooksecurefunc then pcall(hooksecurefunc, "TakeTaxiNode", function(slot) FT:Chosen(slot) end) end
         local ev = CreateFrame("Frame")
         ev:RegisterEvent("TAXIMAP_OPENED")
@@ -166,6 +167,7 @@ T:NewModule("flighttimer", {
     end,
     OnSettings = function()
         FT.db = T.db.flighttimer
+        if FT.RefreshConnections then FT:RefreshConnections() end
         if FT.frame then
             FT.frame:SetSize(FT.db.width, FT.db.height)
             FT.frame.hourglass:SetSize(FT.db.height, FT.db.height)

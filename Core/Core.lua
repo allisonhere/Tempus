@@ -506,26 +506,40 @@ function T:SetPluginEnabled(key, enabled)
     T.db.plugins[key] = enabled and true or false
 end
 
--- Settings pages contributed by modules, shown in sidebar sections.
+-- Settings pages contributed by modules, shown in sidebar sections: setup, the map, fighting, frames, everyday
+-- things, then companion addons. A section without pages is not shown.
 T.pageSections = {
     { key = "general", label = "General" },
     { key = "layout", label = "Layout" },
+    { key = "map", label = "Map & Minimap" },
     { key = "combat", label = "Combat" },
     { key = "class", label = "Class" },
-    { key = "convenience", label = "Convenience" },
-    { key = "buffs", label = "Buffs & Debuffs" },
     { key = "unitframes", label = "Unit Frames" },
-    { key = "nameplates", label = "Nameplates" },
     { key = "groupframes", label = "Party & Raid" },
+    { key = "nameplates", label = "Nameplates" },
+    { key = "buffs", label = "Buffs & Debuffs" },
     { key = "actionbars", label = "Action Bars" },
-    { key = "bags", label = "Bags" },
+    { key = "interface", label = "Interface" },
+    { key = "items", label = "Bags & Vendor" },
     { key = "professions", label = "Professions" },
-    { key = "minimap", label = "Minimap & Info Bar" },
-    { key = "chat", label = "Chat" },
-    { key = "skins", label = "Skins" },
+    { key = "catchy", label = "Catchy" },
     { key = "spellpower", label = "SpellPower" },
 }
+-- Move a section an addon added itself to just before another one.
+function T:PlaceSection(key, before)
+    local sections, moved = T.pageSections, nil
+    for i, section in ipairs(sections) do
+        if section.key == key then moved = table.remove(sections, i) break end
+    end
+    if not moved then return end
+    for i, section in ipairs(sections) do
+        if section.key == before then table.insert(sections, i, moved) return end
+    end
+    sections[#sections + 1] = moved
+end
 T.pages = {}
+-- def.module names the module a page belongs to when the section is not named after it: search skips the
+-- settings of a module that is switched off.
 function T:RegisterPage(section, def)
     def.section = section
     T.pages[#T.pages + 1] = def
@@ -748,6 +762,8 @@ loader:SetScript("OnEvent", function(self, event, arg)
         T.db = TempusDB.profiles[name]
         T:ApplyAccent()             -- before any module draws
         T:BuildNativeFormatters()
+        T:StartSuitYourself()
+        T:PlaceSection("suityourself", "catchy")
         EachModule("OnEnable")
         if T.Movers then T.Movers:Refresh() end
         T:InitMinimapButton()
@@ -790,8 +806,9 @@ local HELP = {
     { "install", "run the first-time setup again" },
     { "shop <item> <amount>", "add to your shopping list (also: shop remove <item>, shop clear)" },
     { "gearplan [gold]", "list the best set of gear to buy for that much gold, from your last auction scan" },
-    { "gear", "open Gear Advisor, the best gear deals from your last auction scan (works anywhere; also /tempus upgrades)" },
+    { "gear", "the Suit Yourself page of this window: your next gear upgrades from the last auction scan (/suit opens it in a window of its own)" },
     { "judge [party|raid|guild] <item>", "score an item for your build, or ask your group how much it helps each member (also: judge alts)" },
+    { "city [destination]", "choose a destination in a capital and follow the glowing trail to it (also /tcity)" },
     { "prof [profession] [skill]", "the Professions page of this window: a leveling plan, guide, recipes and shopping list for each profession" },
     { "swing", "repeat the last fight's swing summary" },
     { "copychat", "open the chat log to read and copy chat (also: selectchat)" },
@@ -818,12 +835,18 @@ function T:PrintHelp(topic)
     if topic ~= "dev" then T:Print("  |cff%s/tempus help dev|r  troubleshooting commands", T.accentHex) end
 end
 
+-- Commands that belong to Suit Yourself now, by the name they had here.
+local SUIT_COMMANDS = { gear = "page", upgrades = "page", deals = "page", gearplan = "plan", judge = "judge", score = "judge", gearreport = "report",
+    gearprobe = "probe", gearstats = "stats", gearsig = "sig", geartree = "tree" }
+
 SLASH_TEMPUS1, SLASH_TEMPUS2 = "/tempus", "/bt"
 local fullMsg
 SlashCmdList.TEMPUS = function(msg)
     fullMsg = msg
     msg = (msg or ""):lower():match("^%s*(%S*)")
-    if msg == "lock" then
+    if msg == "city" and T.Waypoints then
+        T.Waypoints:CityCommand(fullMsg:match("^%s*%S+%s*(.*)") or "")
+    elseif msg == "lock" then
         T.db.locked = true; T:ApplySettings(); T:Print("frames locked.")
     elseif msg == "unlock" or msg == "move" then
         T.db.locked = false; T:ApplySettings(); T:Print("frames unlocked. Drag the labeled handles or use the arrow panel to nudge frames, then |cff%s/tempus lock|r.", T.accentHex)
@@ -835,36 +858,14 @@ SlashCmdList.TEMPUS = function(msg)
     elseif msg == "tickdebug" then
         if T.Ticker and T.Ticker.Debug then for _, line in ipairs(T.Ticker.Debug()) do T:Print("%s", line) end
         else T:Print("the Resource ticker module is not loaded.") end
-    elseif msg == "gearprobe" then
-        if T.Market and T.Market.GearProbe then for _, line in ipairs(T.Market.GearProbe()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
-    elseif msg == "gearplan" then
-        if T.Market and T.Market.PrintPlan and T:ModuleEnabled("market") then
-            T.Market:PrintPlan(tonumber((fullMsg or ""):match("[Gg][Ee][Aa][Rr][Pp][Ll][Aa][Nn]%s+([%d%.]+)")))
-        else T:Print("turn on the Auction values module to use the gear plan.") end
-    elseif msg == "geartree" then
-        if T.Market and T.Market.GearTree then for _, line in ipairs(T.Market.GearTree()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
-    elseif msg == "gearreport" then
-        T:StartGearReport()
-    elseif msg == "gearreportwindow" then
-        T:ShowShare("gearreport")
-    elseif msg == "gearsig" then
-        if T.Market and T.Market.GearSig then for _, line in ipairs(T.Market.GearSig()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
-    elseif msg == "gearstats" then
-        if T.Market and T.Market.GearStats then for _, line in ipairs(T.Market.GearStats()) do T:Print("%s", line) end
-        else T:Print("the Auction values module is not loaded.") end
+    elseif SUIT_COMMANDS[msg] then
+        T:SuitYourself(SUIT_COMMANDS[msg] .. " " .. ((fullMsg or ""):match("^%s*%S+%s*(.*)$") or ""))
     elseif msg == "cddebug" then
         if T.Cooldowns and T.Cooldowns.Debug then for _, line in ipairs(T.Cooldowns.Debug()) do T:Print("%s", line) end
         else T:Print("the Cooldowns module is not loaded.") end
     elseif msg == "tddebug" then
         if T.TargetDebuffs and T.TargetDebuffs.Debug then for _, line in ipairs(T.TargetDebuffs.Debug()) do T:Print("%s", line) end
         else T:Print("the Target debuff timeline module is not loaded.") end
-    elseif msg == "judge" or msg == "score" then
-        if T.GearAdvisor and T.GearAdvisor.Module and T:ModuleEnabled("gearjudge") then
-            T.GearAdvisor.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
-        else T:Print("turn on the Gear scores module to use /tempus judge.") end
     elseif msg == "planprobe" then
         if T.Professions and T.Professions.Scan then for _, line in ipairs(T.Professions.Scan.Probe()) do T:Print("%s", line) end
         else T:Print("the Professions module is not loaded.") end
@@ -872,9 +873,6 @@ SlashCmdList.TEMPUS = function(msg)
         if T.Professions and T.Professions.Module and T:ModuleEnabled("professions") then
             T.Professions.Module.Command((fullMsg or ""):match("^%s*%S+%s*(.*)$"))
         else T:Print("turn on the Professions module to use /tempus prof.") end
-    elseif msg == "gear" or msg == "upgrades" or msg == "deals" then
-        if T.Market and T.Market.ToggleUpgrades and T:ModuleEnabled("market") then T.Market:ToggleUpgrades()
-        else T:Print("turn on the Auction values module to use Gear Advisor.") end
     elseif msg == "reset" then
         T:ConfirmReset()
     elseif msg == "undo" then

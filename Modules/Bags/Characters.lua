@@ -119,11 +119,7 @@ function Ch.ForgetAllExcept(keep)
     for key in pairs(Store()) do
         if key ~= keep then Store()[key] = nil end
     end
-    if alts then
-        for key in pairs(TempusDB.altGear or {}) do
-            if key ~= keep then alts.Forget(key) end
-        end
-    end
+    if alts then alts.ForgetAllExcept(keep) end
     Ch.dirty = true
 end
 

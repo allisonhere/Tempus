@@ -5,11 +5,12 @@
 ## Version: 2.29.0
 ## IconTexture: Interface\AddOns\Tempus\media\icon
 ## SavedVariables: TempusDB
-## OptionalDeps: SpellPower, Auctionator
+## OptionalDeps: SuitYourself, SpellPower, Auctionator
 ## X-Website: https://github.com/allisonhere/Tempus
 ## X-Curse-Project-ID: 1711371
 
 Core\Core.lua
+Core\SuitYourself.lua
 Core\Share.lua
 Core\Changelog.lua
 Core\Style.lua
@@ -62,9 +63,16 @@ Modules\Minimap\Pages.lua
 Modules\Nodes\Nodes.lua
 Modules\Nodes\Pages.lua
 Modules\Waypoints\Waypoints.lua
+Modules\Waypoints\Cities.lua
+Modules\Waypoints\CityMaps.lua
+Modules\Waypoints\CityRoute.lua
+Modules\Waypoints\GroundTrail.lua
+Modules\Waypoints\Navigator.lua
 Modules\Waypoints\Pages.lua
 
 Modules\FlightTimer\FlightTimer.lua
+Modules\FlightTimer\Network.lua
+Modules\FlightTimer\Connections.lua
 Modules\FlightTimer\Pages.lua
 Modules\Cooldowns\Cooldowns.lua
 Modules\Cooldowns\Debuffs.lua
@@ -106,32 +114,6 @@ Modules\Professions\Guides\Cooking.lua
 Modules\Professions\Guides\Fishing.lua
 Modules\Professions\Window.lua
 Modules\Professions\Module.lua
-Modules\Market\Market.lua
-Modules\GearAdvisor\EquipRules.lua
-Modules\GearAdvisor\Weights.lua
-Modules\GearAdvisor\Scoring.lua
-Modules\GearAdvisor\Owned.lua
-Modules\GearAdvisor\Verdicts.lua
-Modules\GearAdvisor\Budget.lua
-Modules\GearAdvisor\Talents.lua
-Modules\GearAdvisor\TalentSignalsData.lua
-Modules\GearAdvisor\TalentTabsData.lua
-Modules\GearAdvisor\Confidence.lua
-Modules\GearAdvisor\Judge.lua
-Modules\GearAdvisor\Api.lua
-Modules\GearAdvisor\Alts.lua
-Modules\GearAdvisor\Sources.lua
-Modules\GearAdvisor\Equip.lua
-Modules\GearAdvisor\QuestRewards.lua
-Modules\GearAdvisor\Group.lua
-Modules\GearAdvisor\Tooltip.lua
-Modules\GearAdvisor\Module.lua
-Modules\GearAdvisor\Pages.lua
-Modules\Market\Upgrades.lua
-Modules\Market\Probe.lua
-Modules\Market\Pages.lua
-Modules\StatTips\StatTips.lua
-Modules\StatTips\Pages.lua
 
 Modules\Vendor\Vendor.lua
 Modules\Vendor\Pages.lua

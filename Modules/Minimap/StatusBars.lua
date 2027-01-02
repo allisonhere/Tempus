@@ -279,7 +279,7 @@ T:NewModule("statusbars", {
     end,
 })
 
-T:RegisterPage("minimap", { key = "statusbars", label = "XP & Reputation", order = 3, build = function(p)
+T:RegisterPage("interface", { key = "statusbars", label = "XP & Reputation", order = 2, module = "statusbars", build = function(p)
     local UI = T.UI
     local db = function() return T.db.statusbars end
     p:Section("Experience & reputation bars", "Hover a bar for details: XP per hour and time to level, or your watched faction's standing. Click the reputation bar to open reputations. Watch a faction from the reputation window to show its bar.")

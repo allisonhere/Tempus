@@ -17,19 +17,13 @@ Run this checklist on both interface versions listed in `Tempus.toc`. Start with
 - Pause and resume; navigate away and back; close and reopen settings; switch profiles. Confirm samples stay correct and no live module preview modes are enabled.
 - Repeat with unit frames, buffs and nameplates disabled. The independent sample scene should still work. Check `/tempus log` for errors.
 
-## Auction values
+## Suit Yourself
 
-- Open the auction house. Confirm **Tempus scan** and **Upgrades** sit in the top-left corner of the AH window, use the Tempus button skin (Stock skin and the Classic theme keep Blizzard's look), and are not covered by the AH art.
-- Click **Tempus scan**. Confirm the button shows progress, a finished message reports items and auctions, nothing is bought or posted, and a second scan inside 15 minutes says how long to wait. Close the AH mid-scan and confirm the scan stops with a message. Turn on the automatic scan and confirm it starts when the AH opens.
-- Hover scanned items and stacks in Tempus bags and item links. Check unit price, stack multiplication, scan age, stale labels and no duplicate lines on repeated hover. Before the first scan on a realm, tooltips show nothing. After a scan, an item nobody lists keeps its older price with an older age.
-- Switch characters on the same realm and confirm the prices are still there. Disable the tooltip setting and the module, reload, and confirm no Lua errors (`/tempus log`).
-- Click **Gear Advisor**. Confirm it opens in front of the auction house with the best upgrade in the detail pane. Click the auction house where the two overlap: Gear Advisor goes behind. Click Gear Advisor: it comes forward. Open the character window and the bags: each opens in front of it.
-- Confirm results are grouped under slot headers (Head, Back, Waist and so on, up to eight each), each row shows `+N ilvl` and the stats that rise compared with what you wear, only gear your class and level can equip appears, and prices past the stale setting say "(old)". Scroll with the mouse wheel past the first screenful.
-- Hover a row and confirm the detail pane on the right of the panel updates: item, slot, item level versus worn, price and age, a side-by-side table of every stat (current item against the one you would buy, with the change) and a vertical chart of the stat changes (gains rise above the centre line, losses hang below it in red, the figure is the real amount). No tooltip should open. Shift-click a row to link it in chat.
-- Type a price in the "Max price (gold)" box at the top of the list and confirm dearer items drop out; clear the box (or set the slider to 0) to remove the limit.
-- Pick a category on the AH left list (for example Weapons > Two-Handed Swords), set the filter dropdown to one rarity (for example Uncommon only) and a level range, then open the Upgrades list: only matching items stay, the footer says "Using AH filters: ...", and clearing the AH filters (or turning off "Use the auction house filters" on the settings page) brings everything back.
-- Close the AH and confirm the Upgrades window stays open. Open it away from the AH with `/tempus upgrades` and **Open upgrades list** on the settings page. Drag it, reload, reopen, and confirm it returns to its place; Escape and the x close it.
-- Change the minimum gain slider and "Only show upgrades I can afford", and equip a better item, then confirm the list updates. First open after login should show "Loading item data" and then fill in.
+- With both addons: `/tempus gear` opens the Character page under Suit Yourself, and All upgrades is below it. **Pop out** and `/suit` open the window, the page says so, and closing the window brings the view back. In All upgrades, click an item and go back. Check Royal and Classic.
+- Bags show upgrade arrows, and prices scanned before the update are still there. No tooltip line shows twice.
+- Turn it off under General > Modules and reload: no prices, scores or stat lines on tooltips, and no Lua errors (`/tempus log`). Turn it on again.
+- Turn the Suit Yourself addon off in the AddOns list: Tempus says once that it is missing, `/tempus gear` explains it, and the bags and Professions still work.
+- Turn Tempus off instead: `/suit` and `/suit settings` work alone.
 
 ## Combat safety
 

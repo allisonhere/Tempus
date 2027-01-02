@@ -3,9 +3,9 @@ local _, T = ...
 local UI = T.UI
 local W = UI.W
 
-T:RegisterPage("chat", { key = "chat", label = "Chat", order = 1, build = function(p)
+T:RegisterPage("interface", { key = "chat", label = "Chat", order = 3, module = "chat", build = function(p)
     local cfg = function() return T.db.chat end
-    p:Section("Chat", "Extras on top of Blizzard's chat windows. The look of the windows themselves (panels, tabs, edit box) is under Skins > Chat frames. Needs the Chat module to be on (General > Modules).")
+    p:Section("Chat", "Extras on top of Blizzard's chat windows. The look of the windows themselves (panels, tabs, edit box) is under Interface > Skins. Needs the Chat module to be on (General > Modules).")
     if T.Chat.PratLoaded() then
         p:Section("Prat is loaded", "Prat has its own timestamps, link copying, copy chat and history. Turn those Prat modules off, or switch Prat off, so lines are not stamped or linked twice.")
     end

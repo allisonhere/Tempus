@@ -1,8 +1,9 @@
 -- The glowing trail on the ground ahead of you.
 --
 -- The game gives addons no way to draw in the world, and does not say where the camera is. It does show one place on
--- screen: the marker of the tracked map pin. With a pin set on the route ahead, where that marker appears tells which
--- way the camera looks, and from that every point of the route can be placed on screen.
+-- screen: the marker of the tracked map pin, which it draws at the height of your own feet, wherever the pin is. With a
+-- pin kept in front of you, where its marker appears tells which way the camera looks and how far down, and from that
+-- every point of the route can be placed on screen.
 local _, T = ...
 local W = T.Waypoints
 local G = {}
@@ -11,10 +12,12 @@ local sin, cos, atan2, sqrt, pi = math.sin, math.cos, math.atan2, math.sqrt, mat
 local secret = issecretvalue or function() return false end
 local function Number(n) return not secret(n) and T.Num(n) end
 
-local EYE = 1.8       -- yards above your feet that the camera turns around
+local EYE = 1.8       -- yards above your feet that the camera turns around; measured for a dwarf: 1.2
 local STEP = 0.4      -- yards between dots, close enough to melt into a ribbon
 local FIRST, REACH = 4, 36 -- starts past your character, who would otherwise be painted over
-local PIN_AHEAD, PIN_NEAR = 55, 30 -- yards, as the crow flies: a close pin says little about the camera
+-- Yards to our pin, straight ahead. A camera looking steeply down has the far ones above the screen.
+local REACHES = { 55, 32, 22 }
+local ASIDE = 0.55    -- how far the view may turn from the pin, before its marker leaves the screen
 
 -- The camera stands `zoom` yards behind a point at eye height, looking at it. yaw is counterclockwise from north,
 -- pitch is how far it looks down. `focal` turns a slope into pixels.
@@ -35,7 +38,7 @@ local function Turn(a) return (a + pi) % (2 * pi) - pi end
 function G.Aim(cam, dx, dy, dz, sx, sy, guess)
     local zoom, flat = cam.zoom, dx * dx + dy * dy
     local far = flat + dz * dz
-    if far < (zoom + 5) ^ 2 then return false end
+    if far < (zoom + 2) ^ 2 then return false end
     local r, u = sx / cam.focal, sy / cam.focal
     local a = 1 + r * r + u * u
     local depth = (zoom + sqrt(zoom * zoom + a * (far - zoom * zoom))) / a
@@ -81,21 +84,9 @@ local function Marker(canvas)
     return x * scale - cx, y * scale - cy
 end
 
--- Heights the marker may be drawn at, from eye height. The game chooses it, and inside a city that is not always the
--- floor: its distance to the pin tells how far above or below you it really is.
-local function Heights(pin, x, y, z)
-    local ground = pin.z - z
-    local far = Call(C_Navigation and C_Navigation.GetDistance)
-    local flat = (pin.x - x) ^ 2 + (pin.y - y) ^ 2
-    if not Number(far) or far * far < flat + 9 then return { ground } end
-    local off = sqrt(far * far - flat)
-    if math.abs(off - math.abs(ground + EYE)) < 3 then return { ground } end
-    return { off - EYE, -off - EYE }
-end
-
 -- Points the camera model where the real camera looks. The marker tells exactly; without it, or when what it says
 -- makes no sense, the camera is taken to follow you, as it does while you run.
-local function See(canvas, x, y, z, dt)
+local function See(canvas, x, y, dt)
     local zoom = GetCameraZoom and GetCameraZoom()
     local fov = tonumber(GetCVar and GetCVar("cameraFov")) or 90
     cam.zoom = Number(zoom) and zoom or 15
@@ -105,30 +96,23 @@ local function See(canvas, x, y, z, dt)
     if not Number(facing) then facing = nil end
     local yaw, pitch, pin = facing and facing + offset or aim.yaw or 0, aim.pitch, G.pin
     local sx, sy
-    -- A pin that just moved takes a moment to appear in its new place.
-    local far = pin and sqrt((pin.x - x) ^ 2 + (pin.y - y) ^ 2) or 0
-    if pin and GetTime() - pin.at >= 0.3 and far > PIN_NEAR * 0.7 then sx, sy = Marker(canvas) end
-    local best, bestYaw, bestPitch
-    if sx then
-        for _, dz in ipairs(Heights(pin, x, y, z)) do
-            if G.Aim(cam, pin.x - x, pin.y - y, dz + (pin.off or 0), sx, sy, yaw) and cam.pitch > -0.3 and cam.pitch < 1.5 then
-                local off = math.abs(Turn(cam.yaw - yaw)) + math.abs(cam.pitch - pitch)
-                if not best or off < best then best, bestYaw, bestPitch = off, cam.yaw, cam.pitch end
-            end
+    if pin then
+        -- A pin that just moved takes a moment to appear in its new place: when the game's distance to it is right.
+        local age, far = GetTime() - pin.at, Call(C_Navigation and C_Navigation.GetDistance)
+        local ready = age >= 0.3
+        if Number(far) then
+            ready = age >= 0.05 and math.abs(far - sqrt((pin.x - x) ^ 2 + (pin.y - y) ^ 2)) < 2
         end
+        if ready then sx, sy = Marker(canvas) end
+    end
+    local best, bestYaw, bestPitch
+    if sx and G.Aim(cam, pin.x - x, pin.y - y, -EYE, sx, sy, yaw) and cam.pitch > -1.2 then
+        best, bestYaw, bestPitch = true, cam.yaw, cam.pitch
     end
     G.seen = { sx = sx, sy = sy, aimed = best ~= nil }
-    if best and not pin.off then
-        -- Our height for a new pin can be a yard off. Take the one at which the view stays as it was.
-        pin.off = 0
-        if aim.sure and dt < 0.5 then
-            pin.off = math.max(-2, math.min(2, far * (math.tan(bestPitch - G.pitch))))
-            if G.Aim(cam, pin.x - x, pin.y - y, Heights(pin, x, y, z)[1] + pin.off, sx, sy, yaw) then bestYaw, bestPitch = cam.yaw, cam.pitch end
-        end
-    end
     if best then
-        aim.sure = true
-        pin.off = pin.off * math.exp(-dt / 1.5) -- and slowly trust our height again
+        pin.seen = true
+        if not aim.sure then aim.sure, source = true, nil end -- a guess until now: nothing to ease from
         if facing then offset = Turn(bestYaw - facing) end
     else
         -- Off screen for a while, not just moved: the camera has swung back behind you.
@@ -138,13 +122,13 @@ local function See(canvas, x, y, z, dt)
     -- Another pin, or none, sees the camera a little differently. Ease over instead of jumping.
     local from = best and pin or "you"
     if from ~= source then
-        if source and dt < 0.5 then 
+        if source and dt < 0.5 then
             -- Your own turn since the last frame is not part of the difference.
             easeYaw, easePitch = Turn(G.yaw + (facing and G.facing and facing - G.facing or 0) - bestYaw), G.pitch - bestPitch
         else easeYaw, easePitch = 0, 0 end
         source = from
     end
-    easeYaw, easePitch = easeYaw * math.exp(-dt / 0.12), easePitch * math.exp(-dt / 0.3)
+    easeYaw, easePitch = easeYaw * math.exp(-dt / 0.12), easePitch * math.exp(-dt / 0.12)
     aim.yaw, aim.pitch = bestYaw, bestPitch
     cam.yaw, cam.pitch = bestYaw + easeYaw, bestPitch + easePitch
     G.yaw, G.pitch, G.facing = cam.yaw, cam.pitch, facing
@@ -152,24 +136,42 @@ local function See(canvas, x, y, z, dt)
 end
 
 -- The game has one map pin for everyone, and guide addons keep theirs on it. Theirs is put back when you arrive.
--- When one takes the pin back on the way, ours returns a few times (guides step aside for it), then theirs stays;
--- the camera can be told from theirs as well when it stands in this city.
-local TAKE_BACK, WAIT = 3, 3
-local theirs, lost, wait = nil, 0, 0
+local WAIT = 1
+local theirs, wait, reach, guide = nil, 0, 1, nil
+
+-- The game's own marker for the pin would point to where you look, not where to go: out of sight on the way.
+local function ShowMarker(on)
+    local f, states = SuperTrackedFrame, Enum and Enum.NavigationState
+    if not (f and f.SetTargetAlphaForState and states) then return end
+    pcall(f.SetTargetAlphaForState, f, states.Occluded, on and 0.6 or 0)
+    pcall(f.SetTargetAlphaForState, f, states.InRange, on and 1 or 0)
+end
 
 function G.Begin()
-    theirs, lost, wait = nil, 0, 0
-    aim.sure = false
+    theirs, wait, aim.sure = nil, 0, false
+    local _, race = UnitRace and UnitRace("player")
+    EYE = (race == "Dwarf" or race == "Gnome") and 1.2 or 1.8
+    local saved = tonumber(GetCVar and GetCVar("cameraSavedPitch"))
+    if saved and not aim.yaw then aim.pitch = math.rad(saved) end
+    -- BoFGuide puts its pin back every few seconds. It has a switch of its own to hold that.
+    local other = type(BoFGuide) == "table" and BoFGuide.Waypoint
+    if type(other) == "table" and not other.paused then other.paused, guide = true, other end
+    ShowMarker(false)
+end
+
+function G.End()
+    if guide then guide.paused, guide = nil, nil end
+    ShowMarker(true)
 end
 
 function G.PinTaken(map, x, y)
-    G.pin, lost, wait = nil, lost + 1, GetTime() + WAIT
+    G.pin, wait = nil, GetTime() + WAIT
     theirs = map and { map, x, y } or nil
-    local route = W.route
-    if not theirs or not route or map ~= route.id then return end
-    local wx, wy = W.ToWorld(map, x, y)
-    local at = wx and W.Route.Find(route.map, wx, wy, nil, true)
-    if at then G.pin = { route = route, x = wx, y = wy, z = W.Route.Height(route.map, at, wx, wy), at = GetTime(), theirs = true } end
+    -- Until ours is back, theirs shows where the camera looks as well.
+    if theirs and W.route and map == W.route.id then
+        local wx, wy = W.ToWorld(map, x, y)
+        if wx then G.pin = { x = wx, y = wy, at = GetTime(), theirs = true } end
+    end
 end
 
 -- The pin became yours: nothing of ours to tidy up.
@@ -177,44 +179,34 @@ function G.Forget()
     G.pin, theirs = nil, nil
 end
 
--- Keeps the map pin on the route some way ahead. Moving it is rare: when you come near it or the route changes.
--- Not in combat, when the map may not touch its pins for an addon.
-function G.MovePin(route, px, py, pz, length)
+-- Keeps the map pin in front of you. Not in combat, when the map may not touch its pins for an addon.
+function G.MovePin(route, x, y)
     local now, pin = GetTime(), G.pin
     if InCombatLockdown and InCombatLockdown() then return end
-    if lost > 0 and (not pin or pin.theirs) and (lost > TAKE_BACK or now < wait) then return end
+    if now < wait then return end
+    local view = aim.yaw
+    if not view then
+        view = GetPlayerFacing and GetPlayerFacing()
+        if not Number(view) then return end
+    end
     if pin and not pin.theirs then
-        if pin.route == route then
-            -- Still on the way, and not too close?
-            local gone, on = 0, false
-            for i = 2, #px do
-                local ax, ay = px[i - 1], py[i - 1]
-                local dx, dy = px[i] - ax, py[i] - ay
-                local d = sqrt(dx * dx + dy * dy)
-                local t = d > 0 and math.max(0, math.min(1, ((pin.x - ax) * dx + (pin.y - ay) * dy) / (d * d))) or 0
-                if (ax + dx * t - pin.x) ^ 2 + (ay + dy * t - pin.y) ^ 2 < 36 then on = true break end
-                gone = gone + d
-                if gone > 400 then break end
-            end
-            if on and (pin.last or (pin.x - px[1]) ^ 2 + (pin.y - py[1]) ^ 2 > PIN_NEAR ^ 2) then return end
-        end
-        if now - pin.at < 1 then return end
+        local age = now - pin.at
+        -- Look around quicker until the camera is found for the first time.
+        if age < (aim.sure and 0.7 or 0.3) then return end
+        local dx, dy = pin.x - x, pin.y - y
+        local aside = math.abs(Turn(atan2(dy, dx) - view)) > ASIDE
+        local near = dx * dx + dy * dy < math.max(cam.zoom + 4, REACHES[reach] * 0.55) ^ 2
+        local hidden = not (G.seen and G.seen.aimed)
+        if not aside and not near and not hidden then return end
+        -- In front of you and still not on screen: the camera looks too far down for one so far away.
+        if hidden and not aside and not near and not pin.seen then reach = reach % #REACHES + 1 end
     end
     if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and C_SuperTrack) then return end
-    local x, y, z, final = px[#px], py[#py], pz[#pz], true
-    for i = 2, #px do
-        -- Stretches can be long: look every few yards.
-        local dx, dy, dz = px[i] - px[i - 1], py[i] - py[i - 1], pz[i] - pz[i - 1]
-        local parts = math.max(1, math.ceil(sqrt(dx * dx + dy * dy) / 5))
-        for k = 1, parts do
-            local t = k / parts
-            local cx, cy = px[i - 1] + dx * t, py[i - 1] + dy * t
-            if (cx - px[1]) ^ 2 + (cy - py[1]) ^ 2 > PIN_AHEAD ^ 2 then x, y, z, final = cx, cy, pz[i - 1] + dz * t, false break end
-        end
-        if not final then break end
-    end
-    local u, v = W.ToMap(route.id, x, y)
-    if not u or (C_Map.CanSetUserWaypointOnMap and not Call(C_Map.CanSetUserWaypointOnMap, route.id)) then return end
+    local far = math.max(REACHES[reach], cam.zoom + 6)
+    local px, py = x + math.cos(view) * far, y + math.sin(view) * far
+    local u, v = W.ToMap(route.id, px, py)
+    if not u or u <= 0 or u >= 1 or v <= 0 or v >= 1 then return end
+    if C_Map.CanSetUserWaypointOnMap and not Call(C_Map.CanSetUserWaypointOnMap, route.id) then return end
     if not pin and not theirs then
         local map, tx, ty = W.PinNow()
         if map then theirs = { map, tx, ty } end
@@ -224,7 +216,11 @@ function G.MovePin(route, px, py, pz, length)
     if ok then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
     W.placing = nil
     W:KeepPin()
-    G.pin = ok and { route = route, x = x, y = y, z = z, at = now, last = final } or nil
+    if not ok then return end
+    -- The game keeps the place a little rounded: go by where it says the pin is.
+    local map, gx, gy = W.PinNow()
+    if map == route.id then px, py = W.ToWorld(map, gx, gy) end
+    G.pin = { route = route, x = px, y = py, at = now }
 end
 
 function G.DropPin()
@@ -271,7 +267,7 @@ function G.Draw(canvas, px, py, pz, length, x, y)
     if not eye or dt > 0.5 or math.abs(floor - eye) > 4 then eye = floor
     else eye = eye + (floor - eye) * (1 - math.exp(-dt / 0.06)) end
     local z, used = eye, 0
-    if See(canvas, x, y, z, dt) then
+    if See(canvas, x, y, dt) then
         local color = W.TRAIL_COLOR
         local flat = math.max(0.45, math.min(1, sin(math.max(0, cam.pitch)) + 0.15))
         local walked = sqrt((x - px[1]) ^ 2 + (y - py[1]) ^ 2)
@@ -320,7 +316,7 @@ function G.Record(what, x, y)
     local function r(v) return Number(v) and math.floor(v * 100 + 0.5) / 100 or tostring(v) end
     local N, pin, seen, way, c = C_Navigation or {}, G.pin, G.seen or {}, W.way, W.canvas
     log[#log + 1] = table.concat({ r(GetTime()), what, "me", r(x), r(y), way and r(way.z[1]) or "-", "face", r(GetPlayerFacing and GetPlayerFacing()),
-        "zoom", r(GetCameraZoom and GetCameraZoom()), "pin", pin and r(pin.x) or "-", pin and r(pin.y) or "-", pin and r(pin.z) or "-",
+        "zoom", r(GetCameraZoom and GetCameraZoom()), "pin", pin and r(pin.x) or "-", pin and r(pin.y) or "-", pin and pin.theirs and "theirs" or "ours",
         "dist", r(Call(N.GetDistance)), "state", r(Call(N.GetTargetState)), "valid", r(Call(N.HasValidScreenPosition)),
         "clamped", r(Call(N.WasClampedToScreen)), "mark", r(seen.sx), r(seen.sy), "aimed", tostring(seen.aimed),
         "cam", r(cam.yaw), r(cam.pitch), r(cam.focal), "way", way and r(way.length) or "-", "dots", c and c.used or "-",

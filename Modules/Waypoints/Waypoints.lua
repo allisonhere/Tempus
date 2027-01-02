@@ -152,7 +152,7 @@ function W:FromMapPin()
     self.lastPin = sig
     -- The game can report our own pin late.
     local ours = map and self.Ground and self.Ground.pin
-    if ours and map == ours.route.id then
+    if ours and ours.route and map == ours.route.id then
         local u, v = W.ToMap(map, ours.x, ours.y)
         if u and math.abs(u - x) < 0.001 and math.abs(v - y) < 0.001 then return end
     end
@@ -348,6 +348,7 @@ local function Position()
 end
 
 function W:EndRoute()
+    if self.route then self.Ground.End() end
     self.route, self.way = nil, nil
     if self.canvas then self.Ground.Hide(self.canvas) self.canvas:Hide() end
     if self.Ground then self.Ground.DropPin() end
@@ -388,7 +389,7 @@ function W:UpdateRoute(target)
         local px, py, pz, length = self.Route.From(self.route, x, y, not IsIndoors or not IsIndoors())
         if px then
             self.way = { x = px, y = py, z = pz, length = length }
-            self.Ground.MovePin(self.route, px, py, pz, length)
+            self.Ground.MovePin(self.route, x, y)
         end
     end
     if not self.canvas then

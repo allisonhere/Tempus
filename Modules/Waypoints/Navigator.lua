@@ -189,5 +189,5 @@ T:RegisterPage("minimap", {key = "citynavigator", label = "City Navigator", orde
     end))
     p:Add(widgets.Button("Stop navigating", function() if Ready() then W:Command("clear") end end))
     p:Check(function() return T.db.waypoints end, "cityTrail", "Show the glowing trail", "Off leaves the compass arrow pointing straight at the destination.")
-    p:Section("Good to know", "The trail hides in combat. To place it on the ground, Tempus moves the game's map pin along the route ahead of you. The pin is removed when you arrive or stop.")
+    p:Section("Good to know", "The trail hides in combat. To place it on the ground, Tempus keeps the game's map pin in front of you and hides its marker, because that tells where the camera looks. A pin you or a guide addon had there is put back when you arrive or stop.")
 end })
